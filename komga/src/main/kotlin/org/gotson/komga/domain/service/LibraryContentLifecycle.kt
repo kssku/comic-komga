@@ -277,11 +277,15 @@ class LibraryContentLifecycle(
     val bulkFirstIndex = plan.newPaths.size > BULK_INDEX_THRESHOLD
     val startedAt = System.nanoTime()
 
+    // 本库全部书/系列 id（含软删）——用来区分「真的新书」和「需要复活的旧书」。
+    val existingBookIds = bookRepository.findAllIdsByLibraryId(library.id).toHashSet()
+    val existingSeriesIds = seriesRepository.findAllIdsByLibraryId(library.id).toHashSet()
+
     val createdBooks = mutableListOf<Book>()
     // Names whose title/tags were written together with the book; they need no refresh task.
     val enriched = mutableSetOf<String>()
     plan.newPaths.chunked(SCAN_PERSIST_CHUNK).forEach { chunk ->
-      val pairs =
+      var pairs =
         chunk.mapNotNull { path ->
           // 首次登记整库时逐本 stat 会退化成几十万次网络往返，直接按路径构造；
           // 日常增量只有个位数，stat 一次拿到准确的 size/mtime 更值得。
@@ -302,20 +306,43 @@ class LibraryContentLifecycle(
           series to book.copy(libraryId = library.id, oneshot = true)
         }
 
+      // CUSTOM FORK (2026-11-29 FIX): 软删行必须先「复活」，不能直接 INSERT。
+      //
+      // name-diff 的「已存在」判定用的是 findAllIdAndUrlByLibraryIdNotDeleted（带
+      // DELETED_DATE IS NULL），所以盘上还在、但被软删过的书会被判成新书去 INSERT；
+      // 而 book/series 的主键是路径哈希 → 必然撞主键，异常一路抛到 TaskHandler 被
+      // 吞掉，于是这次扫描**整批失败**、新书永远进不来，只剩一行 ERROR。
+      //
+      // 这里按 id 分两拨：已存在（含软删）→ update 复活；不存在 → 正常插入。
+      val (existingPairs, freshPairs) = pairs.partition { (_, book) -> book.id in existingBookIds }
+      if (existingPairs.isNotEmpty()) {
+        logger.info { "Name-diff scan: restoring ${existingPairs.size} previously deleted book(s)" }
+        transactionTemplate.executeWithoutResult {
+          existingPairs.forEach { (series, book) ->
+            // update 会把 DELETED_DATE 写回 null（BookDao.updateBook 显式 set 该列）
+            if (series.id in existingSeriesIds) seriesRepository.update(series.copy(bookCount = 1))
+            bookRepository.update(book.copy(deletedDate = null))
+          }
+        }
+      }
+      if (freshPairs.isEmpty()) {
+        return@forEach
+      }
       if (bulkFirstIndex) {
         // One PG round-trip per 200 books instead of 200 refresh tasks afterwards.
-        val metaByName = fetchMetaForChunk(pairs.map { it.second })
-        bulkInsertOneshots(pairs, metaByName)
-        enriched.addAll(pairs.map { it.second.name })
+        val metaByName = fetchMetaForChunk(freshPairs.map { it.second })
+        bulkInsertOneshots(freshPairs, metaByName)
+        enriched.addAll(freshPairs.map { it.second.name })
       } else {
         // 日常增量：走 lifecycle，保留它的全部副作用（事件、索引、统计）。
         transactionTemplate.executeWithoutResult {
-          pairs.forEach { (series, book) ->
+          freshPairs.forEach { (series, book) ->
             val createdSeries = seriesLifecycle.createSeries(series)
             seriesLifecycle.addBooks(createdSeries, listOf(book))
           }
         }
       }
+      pairs = freshPairs
       createdBooks.addAll(pairs.map { it.second })
     }
 

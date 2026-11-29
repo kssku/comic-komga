@@ -57,8 +57,16 @@ class ComicInfoProvider(
     // title and tags WITHOUT opening the book archive, so metadata refresh never
     // triggers a download from the cloud drive. Falls back to the embedded XML.
     val site = comicMetaRepository.siteForPath(book.book.path)
+    // CUSTOM FORK (2026-11-29 FIX): comic_id 不是文件名。
+    //
+    // oneshots 布局：文件名就是 comic_id（`<id>.cbz`），直接用 name。
+    // series  布局：文件名是**卷号**（`1.cbz` / `2.cbz`），comic_id 是**父目录名**。
+    // 拿 "1" 去查 {site}_volumes 会命中一个毫不相干的作品，把别人的标题贴上来，
+    // 而且 fromMeta != null 会提前返回，连正确嵌入的 ComicInfo 也读不到。
+    // 这正是「多卷被当成单行本」事故的另一半根因。
+    val comicId = if (book.book.oneshot) book.book.name else (book.book.path.parent?.fileName?.toString() ?: book.book.name)
     val fromMeta =
-      if (site != null) comicMetaRepository.findBookMetadata(site, book.book.name) else comicMetaRepository.findBookMetadata(book.book.name)
+      if (site != null) comicMetaRepository.findBookMetadata(site, comicId) else comicMetaRepository.findBookMetadata(comicId)
     fromMeta?.let { return it }
 
     // CUSTOM FORK: the comic-meta database owns this book (path under its root, known source) but

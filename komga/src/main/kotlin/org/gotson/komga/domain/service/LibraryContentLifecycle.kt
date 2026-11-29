@@ -5,6 +5,7 @@ import org.gotson.komga.application.tasks.TaskEmitter
 import org.gotson.komga.domain.model.Book
 import org.gotson.komga.domain.model.BookMetadata
 import org.gotson.komga.domain.model.Media
+import org.gotson.komga.domain.model.MediaType
 import org.gotson.komga.domain.model.BookMetadataAggregation
 import org.gotson.komga.domain.model.SeriesMetadata
 import org.gotson.komga.infrastructure.search.LuceneEntity
@@ -42,6 +43,7 @@ import org.gotson.komga.language.notEquals
 import org.gotson.komga.language.toIndexedMap
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Pageable
+import kotlin.io.path.nameWithoutExtension
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.net.URI
@@ -113,10 +115,25 @@ class LibraryContentLifecycle(
    * All books in a chunk come from the same library, hence the same source, so their file names
    * cannot collide across sources (numeric ids DO overlap between wnacg and jm).
    */
+  /** CUSTOM FORK: media type from the file name, so clients know the reader before analysis runs. */
+  private fun mediaTypeFromName(name: String): String? =
+    MediaType.entries.firstOrNull { name.endsWith(".${it.fileExtension}", ignoreCase = true) }?.type
+
   private fun fetchMetaForChunk(books: List<Book>): Map<String, BookMetadataPatch> {
     if (!comicMetaRepository.isEnabled || books.isEmpty()) return emptyMap()
-    val site = books.firstNotNullOfOrNull { comicMetaRepository.siteForPath(it.path) } ?: return emptyMap()
-    return comicMetaRepository.findBookMetadataBatch(site, books.map { it.name })
+    // CUSTOM FORK (2026-11-29 FIX): **按源分组**，不能拿第一本代表全批。
+    //
+    // chunk 来自 plan.newPaths.chunked(1000)，跨桶（2024/2025）时会混进不同站点；
+    // 而 wnacg 与 pica 的 comic_id 数值高度重叠 —— 用第一本的源去查另外一半，
+    // 会把**别人的标题和标签**写进书里，而且这批书会被标记 enriched，
+    // 之后按源正确分组的那一步会跳过它们，永远没有纠正机会。
+    val out = HashMap<String, BookMetadataPatch>(books.size)
+    books.groupBy { comicMetaRepository.siteForPath(it.path) }
+      .forEach { (site, group) ->
+        if (site == null) return@forEach
+        out.putAll(comicMetaRepository.findBookMetadataBatch(site, group.map { it.name }))
+      }
+    return out
   }
 
   private fun bulkInsertOneshots(
@@ -154,7 +171,12 @@ class LibraryContentLifecycle(
         seriesList.map { BookMetadataAggregation(seriesId = it.id) },
       )
       bookRepository.insert(books)
-      mediaRepository.insert(books.map { Media(bookId = it.id) })
+      // CUSTOM FORK (client compatibility): write MEDIA_TYPE from the file extension at insert
+      // time. Komga derives MediaDto.mediaProfile from MEDIA_TYPE, and clients pick their reader
+      // from that profile — with a null type the profile is "". Komelia throws
+      // "Unsupported book format" for such books instead of opening them, and only on-demand
+      // analysis would ever fill the column in.
+      mediaRepository.insert(books.map { Media(bookId = it.id, mediaType = mediaTypeFromName(it.name)) })
       bookMetadataRepository.insert(
         books.map {
           BookMetadata(
@@ -190,6 +212,49 @@ class LibraryContentLifecycle(
     if (!lrr.enabled || lrr.oneshotDir.isBlank()) return false
 
     val root = Paths.get(library.root.toURI())
+
+    // CUSTOM FORK FIX (2026-11-27): 只有 oneshots 布局才适用名字 diff 扫描。
+    //
+    // 线上事故：下载器导出后按章节路径触发作用域扫描，传入的是
+    // `<root>/series/<bucket>/<seriesId>` 这种目录；而 planOneshots 把传入的
+    // scope 一律当成 oneshots 的「桶目录」readdir，于是 series 布局下每个章节
+    // 文件都被登记成「一个文件 = 一个单行本系列」：
+    //   SERIES.NAME  = "1" / "2"（文件名）
+    //   SERIES.URL   = file:/content/pica/series/2024/<id>/1.cbz
+    //   SERIES.oneshot = 1
+    // 结果多卷作品在界面上被打散成一本一本的单行本。
+    //
+    // 加一道布局守卫：scope 不在 <root>/<oneshotDir> 之下就放弃，让调用方
+    // 回退全量扫描 —— 全量走 FileSystemScanner 的 LRR 分组，按
+    // `<seriesDir>/<bucket>/<seriesId>/<file>` 正确归并卷。
+    if (scope != null) {
+      val oneshotBase = root.resolve(lrr.oneshotDir).normalize()
+      val normalizedScope = scope.normalize()
+      if (!normalizedScope.startsWith(oneshotBase)) {
+        // series 布局：这里**直接返回 true（视为已处理）而不是回退全量**。
+        //
+        // 原因：调用方（下载器）每导出一本就触发一次作用域扫描；如果这里返回
+        // false，每次都会退化成一次**全库扫描**（十几万本书的 walk + stat），
+        // 在 115 的 FUSE 上直接把库拖死。
+        //
+        // 代价：series 布局下「新导出的书不会立刻出现在库里」，要等库的定时
+        // 扫描（scan-interval，当前 12h）或手动触发。这是有意的取舍——
+        // 正确性（多卷归并成一个系列）优先于实时性。
+        // series 布局：走专门的 readdir-only 扫描（见 scanSeriesLayout）。
+        val seriesBase = root.resolve(lrr.seriesDir).normalize()
+        if (normalizedScope.startsWith(seriesBase)) {
+          val touched =
+            scanSeriesLayout(library, root, lrr.seriesDir, extensionsFor(library), dbIdsByUrlFor(library), normalizedScope)
+          logger.info { "Name-diff series scan (scoped): $normalizedScope → $touched new book(s)" }
+          return true
+        }
+        logger.debug {
+          "Name-diff scoped scan no-op: '$normalizedScope' is not under a known layout"
+        }
+        return true
+      }
+    }
+
     val extensions =
       buildSet {
         if (library.scanCbx) addAll(listOf("cbz", "zip", "cbr", "rar"))
@@ -255,10 +320,9 @@ class LibraryContentLifecycle(
     }
 
     if (plan.goneBookIds.isNotEmpty()) {
-      val gone = plan.goneBookIds.mapNotNull { bookRepository.findByIdOrNull(it) }
-      if (gone.isNotEmpty()) {
-        bookLifecycle.softDeleteMany(gone)
-        logger.info { "Name-diff scan: soft-deleted ${gone.size} book(s)" }
+      // 同上：oneshots 布局的"消失"判定同样只记日志，不软删。
+      logger.warn {
+        "Name-diff scan: ${plan.goneBookIds.size} book(s) missing on disk — 跳过软删（见注释）"
       }
     }
 
@@ -285,6 +349,19 @@ class LibraryContentLifecycle(
     if (bulkFirstIndex && createdBooks.isNotEmpty()) {
       logger.info { "Name-diff scan: rebuilding search index for ${createdBooks.size} new book(s)" }
       searchIndexLifecycle.rebuildIndex(setOf(LuceneEntity.Series, LuceneEntity.Book))
+    }
+
+    // CUSTOM FORK (2026-11-27): 整库扫描时也要处理 series 布局。
+    //
+    // 上面那段是 oneshots 布局（`<root>/<oneshots>/<bucket>/<file>`，每本自成一个
+    // 系列）；`<root>/series/<bucket>/<seriesId>/<file>` 里的多卷作品必须走 LRR 归并，
+    // 否则全库扫描只会更新 oneshots、series 那半边永远不进步（历史 bug）。
+    if (scope == null) {
+      val seriesTouched =
+        scanSeriesLayout(library, root, lrr.seriesDir, extensions, dbIdByUrl, null)
+      if (seriesTouched > 0) {
+        logger.info { "Name-diff series scan (full): created $seriesTouched book(s) for library ${library.name}" }
+      }
     }
 
     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
@@ -825,6 +902,97 @@ class LibraryContentLifecycle(
     if (komgaSettingsProvider.deleteEmptyReadLists) {
       readListLifecycle.deleteEmptyReadLists()
     }
+  }
+
+  /** 扫描相关的扩展名集合（与 scanByNameDiff 里的口径一致）。 */
+  private fun extensionsFor(library: Library): Set<String> =
+    buildSet {
+      if (library.scanCbx) addAll(listOf("cbz", "zip", "cbr", "rar"))
+      if (library.scanPdf) add("pdf")
+      if (library.scanEpub) add("epub")
+    }
+
+  /** 库内已有的 book：url → id（不做作用域裁剪，由调用方决定用途）。 */
+  private fun dbIdsByUrlFor(library: Library): Map<String, String> =
+    bookRepository
+      .findAllIdAndUrlByLibraryIdNotDeleted(library.id)
+      .map { it.second to it.first }
+      .toMap()
+
+  /**
+   * CUSTOM FORK (2026-11-27): series 布局的 readdir-only 增量扫描。
+   *
+   * 布局 `<root>/<seriesDir>/<bucket>/<seriesId>/<file>.cbz`：一个 seriesId 目录就是
+   * 一个系列，里面的文件是该系列的卷。全程只 readdir、不 stat 归档；
+   * 只有首次登记（新增数量很大）时才用 [FileSystemScanner.bookWithoutStat] 造 Book。
+   *
+   * 返回新建的 book 数量。
+   */
+  private fun scanSeriesLayout(
+    library: Library,
+    root: Path,
+    seriesDir: String,
+    extensions: Set<String>,
+    dbIdByUrl: Map<String, String>,
+    scope: Path?,
+  ): Int {
+    val plan = fastLibraryScanner.planSeries(root, seriesDir, dbIdByUrl, extensions, scope) ?: return 0
+    val bulk = plan.newPaths.size > BULK_INDEX_THRESHOLD
+    val created = mutableListOf<Book>()
+
+    plan.newPaths.chunked(SCAN_PERSIST_CHUNK).forEach { chunk ->
+      val bySeries = chunk.groupBy { it.parent }
+      transactionTemplate.executeWithoutResult {
+        bySeries.forEach { (seriesPath, paths) ->
+          val seriesUrl = seriesPath.toUri().toURL()
+          val series =
+            seriesRepository.findNotDeletedByLibraryIdAndUrlOrNull(library.id, seriesUrl)
+              ?: seriesLifecycle.createSeries(
+                Series(
+                  name = seriesPath.fileName?.toString() ?: seriesUrl.toString(),
+                  url = seriesUrl,
+                  fileLastModified = LocalDateTime.now(),
+                  libraryId = library.id,
+                ),
+              )
+          val books =
+            paths.mapNotNull { path ->
+              val book =
+                if (bulk) {
+                  fileSystemScanner.bookWithoutStat(path, library.root)
+                } else {
+                  fileSystemScanner.scanFile(path, library.root)
+                } ?: return@mapNotNull null
+              book.copy(
+                libraryId = library.id,
+                number = fileSystemScanner.parseVolumeNumber(path.nameWithoutExtension),
+              )
+            }
+          if (books.isNotEmpty()) seriesLifecycle.addBooks(series, books)
+          created.addAll(books)
+        }
+      }
+    }
+
+    if (plan.goneBookIds.isNotEmpty()) {
+      // CUSTOM FORK (2026-11-28): **不软删**。
+      //
+      // 事故：作用域扫描按前缀裁剪 dbIdByUrl，一旦前缀算错（或作用域与库根
+      // 拼法不一致），"消失"判定就把整批书标成 deleted —— 实测 154,808 本
+      // 被误删，界面上全变成「找不到书籍文件」。
+      //
+      // 删除是不可逆的用户可见损失，宁可漏删：这里只记日志，真要清理由
+      // 全库存量扫描（FileSystemScanner）负责。
+      logger.warn {
+        "Name-diff series scan: ${plan.goneBookIds.size} book(s) missing on disk — 跳过软删（见注释）"
+      }
+    }
+
+    if (created.isNotEmpty()) {
+      logger.info { "Name-diff series scan: created ${created.size} book(s), bulk=$bulk" }
+      if (bulk) searchIndexLifecycle.rebuildIndex(setOf(LuceneEntity.Series, LuceneEntity.Book))
+    }
+    return created.size
   }
 
 }

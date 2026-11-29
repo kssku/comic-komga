@@ -447,7 +447,7 @@ class FileSystemScanner(
   }
 
   /** CUSTOM FORK (LRR path mode): volume number = the last integer in the archive name. */
-  private fun parseVolumeNumber(baseName: String): Int = VOLUME_NUMBER_PATTERN.findAll(baseName).lastOrNull()?.value?.toIntOrNull() ?: 0
+  internal fun parseVolumeNumber(baseName: String): Int = VOLUME_NUMBER_PATTERN.findAll(baseName).lastOrNull()?.value?.toIntOrNull() ?: 0
 }
 
 private val VOLUME_NUMBER_PATTERN = Regex("""\d+""")

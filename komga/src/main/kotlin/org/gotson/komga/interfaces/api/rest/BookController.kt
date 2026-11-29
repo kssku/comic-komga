@@ -481,7 +481,22 @@ class BookController(
           // generated once in the background, and the UI refreshes it through the
           // ThumbnailBookAdded SSE event. Cheap DB check, so repeated opens do not spawn
           // a task once the cover exists.
-          if (thumbnailBookRepository.findSelectedByBookIdOrNull(book.id) == null) {
+          // CUSTOM FORK (2026-11-29 FIX): 判据必须同时看**镜像文件**。
+          //
+          // 以前只查 THUMBNAIL_BOOK：而镜像模式（artwork-mirror-root + mirror-only）
+          // 写封面走的是镜像树，`generateThumbnailAndPersist` 在写成功时**不写 DB 行**，
+          // 于是这个判空永远为真 → 每打开一次书就排一个任务 → 任务里真的去开包读首图。
+          // 结果与本 fork 的设计目标（打开书不产生额外归档读取）完全相反。
+          //
+          // 现在：DB 行或镜像文件存在其一就不再排队。getThumbnail 内部先查镜像树
+          // （只做几次 Files.exists，不 stat FUSE 内容），成本与原来同级。
+          // 软删的书不再排任务：它已经从所有列表里消失了，为一个用户看不见的书
+          // 去开包读首图纯属浪费（2026-11-29 审查 P2-3）。仍然允许读取，
+          // 语义是「删除只影响可见性，不打断正在看的客户端」。
+          if (book.deletedDate == null &&
+            thumbnailBookRepository.findSelectedByBookIdOrNull(book.id) == null &&
+            bookLifecycle.getThumbnail(book.id) == null
+          ) {
             taskEmitter.generateBookThumbnail(book.id, priority = LOW_PRIORITY)
           }
 

@@ -86,12 +86,19 @@ class BookAnalyzer(
         MediaProfile.PDF -> analyzePdf(book, analyzeDimensions)
         MediaProfile.EPUB -> analyzeEpub(book, analyzeDimensions)
       }.copy(mediaType = mediaType.type)
-    } catch (ade: AccessDeniedException) {
-      logger.error(ade) { "Error while analyzing book: $book" }
-      Media(status = Media.Status.ERROR, comment = "ERR_1000")
-    } catch (ex: NoSuchFileException) {
-      logger.error(ex) { "Error while analyzing book: $book" }
-      Media(status = Media.Status.ERROR, comment = "ERR_1018")
+    } catch (ex: java.io.IOException) {
+      // CUSTOM FORK (2026-11-29): 瞬时 IO 失败**不能**落 ERROR。
+      //
+      // MEDIA.Status.ERROR 是粘性的：扫描不会重置它，只有人工
+      // POST /books/{id}/analyze 才会。而在 115 的 FUSE 上，第一次打开时撞上
+      // `Transport endpoint is not connected` / 超时是常态——以前一次抖动就把
+      // 这本书永久钉死成 404（BookController 只对 UNKNOWN/OUTDATED 重新分析）。
+      //
+      // 现在：IO 类失败（断连、超时、EACCES、文件暂时不可读）上抛，
+      // 书保持 UNKNOWN，下次打开自然重试；只有内容确实坏了
+      // （加密包 ERR_1008、坏 EPUB ERR_1032）才落 ERROR，那些在各自分支里 return。
+      logger.warn(ex) { "Transient IO failure while analyzing book (keeps UNKNOWN, retried on next open): $book" }
+      throw ex
     } catch (ex: Exception) {
       logger.error(ex) { "Error while analyzing book: $book" }
       Media(status = Media.Status.ERROR, comment = "ERR_1005")

@@ -191,6 +191,12 @@ class CommonBookController(
       } catch (ex: NoSuchFileException) {
         logger.warn(ex) { "File not found: $book" }
         throw ResponseStatusException(HttpStatus.NOT_FOUND, "File not found, it may have moved")
+      } catch (ex: java.io.IOException) {
+        // CUSTOM FORK (2026-11-29): FUSE 断连抛的是 FileSystemException（IOException 子类），
+        // 不是 NoSuchFileException。以前冒到 Spring 默认处理 → 500 + 堆栈，客户端当故障猛重试。
+        // 明确成 503：存储暂时不可用，可重试。
+        logger.warn(ex) { "Storage unavailable while reading page of book: $book" }
+        throw ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Storage temporarily unavailable, retry later")
       }
     } ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 

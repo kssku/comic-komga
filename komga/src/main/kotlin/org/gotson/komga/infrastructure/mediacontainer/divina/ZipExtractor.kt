@@ -104,14 +104,23 @@ class ZipExtractor(
         return getZipEntryBytes(path, entryName)
       }
 
-    return synchronized(zip) {
-      val entry = zip.getEntry(entryName)
-      if (entry == null) {
-        // entry may only be resolvable through its local header (unicode extra fields)
-        getZipEntryBytes(path, entryName)
-      } else {
-        zip.getInputStream(entry).use { it.readBytes() }
+    return try {
+      synchronized(zip) {
+        val entry = zip.getEntry(entryName)
+        if (entry == null) {
+          // entry may only be resolvable through its local header (unicode extra fields)
+          getZipEntryBytes(path, entryName)
+        } else {
+          zip.getInputStream(entry).use { it.readBytes() }
+        }
       }
+    } catch (ex: java.io.IOException) {
+      // CUSTOM FORK (2026-11-29 FIX): 句柄坏掉必须逐出。以前没有 catch —— CD2 断连后
+      // ZipFile 句柄已废但缓存还抱着它，`expireAfterAccess` 又被每次失败的 get 刷新，
+      // 于是只要这本书还在被读就永远打不开（要等被别的书挤出去或重启）。
+      logger.warn(ex) { "ZIP handle failed, invalidating cached handle for: $path" }
+      openArchives.invalidate(path)
+      throw ex
     }
   }
 }

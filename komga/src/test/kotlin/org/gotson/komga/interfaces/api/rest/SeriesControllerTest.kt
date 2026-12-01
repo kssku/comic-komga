@@ -1,7 +1,9 @@
 package org.gotson.komga.interfaces.api.rest
 
 import com.ninjasquad.springmockk.MockkBean
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import org.assertj.core.api.Assertions.assertThat
 import org.gotson.komga.domain.model.BookPage
 import org.gotson.komga.domain.model.Dimension
@@ -1209,6 +1211,9 @@ class SeriesControllerTest(
     @Test
     @WithMockCustomUser
     fun `given series that was just created when getting updated series then series is omitted`() {
+      // 2026-11-30：删除闸门会问扫描器「本轮有没有读不动的路径」，strict mock 必须补桩。
+      every { mockScanner.resetFailedVisits() } just Runs
+      every { mockScanner.failedVisitCount() } returns 0
       every { mockScanner.scanRootFolder(any()) }
         .returnsMany(
           mapOf(makeSeries(name = "series") to listOf(makeBook("book1").copy(fileSize = 1))).toScanResult(),

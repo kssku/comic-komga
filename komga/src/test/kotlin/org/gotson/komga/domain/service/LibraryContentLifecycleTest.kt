@@ -105,6 +105,10 @@ class LibraryContentLifecycleTest(
   fun beforeEach() {
     every { mockTaskEmitter.refreshBookMetadata(any<Book>(), any()) } just Runs
     every { mockTaskEmitter.refreshSeriesMetadata(any<String>(), any()) } just Runs
+    // 2026-11-30：删除阶段的安全闸门会问扫描器「本轮有没有读不动的路径」。
+    // 这是 strict mock，不补桩会直接 MockKException。默认按「扫描完整」回答。
+    every { mockScanner.resetFailedVisits() } just Runs
+    every { mockScanner.failedVisitCount() } returns 0
   }
 
   @AfterAll

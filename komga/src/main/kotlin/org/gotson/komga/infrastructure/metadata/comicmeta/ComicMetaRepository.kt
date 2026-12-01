@@ -286,7 +286,7 @@ class ComicMetaRepository(
     return try {
       synchronized(lock) {
         val conn = connection() ?: return null
-        val title = queryTitle(conn, prefix, comicId)
+        val (title, summary) = queryTitleAndSummary(conn, prefix, comicId)
         val tags = queryTags(conn, prefix, comicId)
         // both queries completed without throwing: the connection is genuinely usable again,
         // so clear the failure latch and report recovery exactly once
@@ -295,9 +295,10 @@ class ComicMetaRepository(
           retryWarned.set(false)
           logger.info { "ComicMeta database recovered, queries re-enabled (source=$prefix)" }
         }
-        if (title == null && tags.isEmpty()) null
+        if (title == null && summary == null && tags.isEmpty()) null
         else BookMetadataPatch(
           title = title?.ifBlank { null },
+          summary = summary,
           tags = tags.ifEmpty { null },
         )
       }
@@ -379,13 +380,14 @@ class ComicMetaRepository(
             """
             SELECT v.comic_id,
                    COALESCE(NULLIF(v.title, ''), w.title) AS title,
-                   string_agg(t.name, chr(31)) AS tags
+                   string_agg(t.name, chr(31)) AS tags,
+                   NULLIF(btrim(COALESCE(v.description, '')), '') AS summary
               FROM ${prefix}_volumes v
               LEFT JOIN ${prefix}_works w ON w.work_id = v.work_id
               LEFT JOIN ${prefix}_work_tags wt ON wt.work_id = v.work_id
               LEFT JOIN ${prefix}_tags t ON t.id = wt.tag_id
              WHERE v.comic_id IN ($placeholders)
-             GROUP BY v.comic_id, COALESCE(NULLIF(v.title, ''), w.title)
+             GROUP BY v.comic_id, COALESCE(NULLIF(v.title, ''), w.title), v.description
             """.trimIndent()
           conn.prepareStatement(sql).use { st ->
             st.queryTimeout = QUERY_TIMEOUT_SECONDS
@@ -401,8 +403,9 @@ class ComicMetaRepository(
                     ?.filter { it.isNotEmpty() }
                     ?.toSet()
                     ?.ifEmpty { null }
-                if (title != null || tags != null) {
-                  out[id] = BookMetadataPatch(title = title, tags = tags)
+                val summary = cleanDescription(rs.getString(4))
+                if (title != null || tags != null || summary != null) {
+                  out[id] = BookMetadataPatch(title = title, summary = summary, tags = tags)
                 }
               }
             }
@@ -425,10 +428,15 @@ class ComicMetaRepository(
    * Title: the volume title wins, falling back to the work title when blank/NULL.
    * The prefix is whitelisted, so string interpolation here cannot inject SQL.
    */
-  private fun queryTitle(conn: Connection, prefix: String, comicId: String): String? {
+  /// CUSTOM FORK (2026-11-30): 一次查出 title + description。
+  ///
+  /// 之前只查 title，于是 pica_volumes.description（12.9 万条）永远进不了 Komga，
+  /// 书和系列的简介栏恒为空。两条字段同表同行，多查一列是零成本的。
+  private fun queryTitleAndSummary(conn: Connection, prefix: String, comicId: String): Pair<String?, String?> {
     val sql =
       """
-      SELECT COALESCE(NULLIF(v.title, ''), w.title) AS title
+      SELECT COALESCE(NULLIF(v.title, ''), w.title) AS title,
+             NULLIF(btrim(COALESCE(v.description, '')), '') AS summary
         FROM ${prefix}_volumes v
         LEFT JOIN ${prefix}_works w ON w.work_id = v.work_id
        WHERE v.comic_id = ?
@@ -438,16 +446,40 @@ class ComicMetaRepository(
       st.queryTimeout = QUERY_TIMEOUT_SECONDS
       st.setString(1, comicId)
       st.executeQuery().use { rs ->
-        if (rs.next()) return rs.getString(1)
+        if (rs.next()) return rs.getString(1) to cleanDescription(rs.getString(2))
       }
     }
-    return null
+    return null to null
   }
 
   /**
    * Tags: volume -> work -> work_tags -> tags (two hops, tags are attached to the work).
    * Returns an empty set when the volume has no tags; never null.
    */
+  /**
+   * 简介清洗：源站的 description 里常混着抓取残留的 HTML
+   * （实测有 `<p id="rm-state" style="display:none;"></p>` 这种整段只有标签的）。
+   *
+   * 放在 repository 做，而不是放在 provider：单本与批量两条路径共用同一个出口，
+   * 以后加新的读取路径也不会漏洗。
+   */
+  private fun cleanDescription(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    var text = raw
+    text = text.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+    text = text.replace(Regex("(?s)<[^>]+>"), " ")
+    text = text
+      .replace("&nbsp;", " ")
+      .replace("&amp;", "&")
+      .replace("&lt;", "<")
+      .replace("&gt;", ">")
+      .replace("&quot;", "\"")
+      .replace("&#39;", "'")
+    text = text.replace(Regex("[\\t\\x0B\\f\\r ]+"), " ")
+    text = text.replace(Regex("\\n{3,}"), "\n\n")
+    return text.trim().ifBlank { null }?.take(4000)
+  }
+
   private fun queryTags(conn: Connection, prefix: String, comicId: String): Set<String> {
     val sql =
       """

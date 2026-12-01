@@ -52,6 +52,20 @@ class FileSystemScanner(
 
   private val sidecarBookPrefilter = sidecarBookConsumers.flatMap { it.getSidecarBookPrefilter() }
 
+  // CUSTOM FORK (2026-11-30)：本次扫描中「目录/文件读不动」的次数。
+  //
+  // 云端挂载抖动时 walkFileTree 会走 visitFileFailed → SKIP_SUBTREE，
+  // 那一整棵子树就**不会出现在扫描结果里**。调用方据此判断结果是否完整：
+  // 不完整就不能进入「消失检测」阶段，否则一次 FUSE 抖动 = 整片库被软删。
+  // （2026-11-27 那次 15 万本被软删就是这个结构。）
+  private val failedVisits = java.util.concurrent.atomic.AtomicInteger(0)
+
+  /** 新一轮扫描开始前清零。 */
+  fun resetFailedVisits() = failedVisits.set(0)
+
+  /** 本轮扫描累计的文件访问失败次数（0 = 结果完整）。 */
+  fun failedVisitCount(): Int = failedVisits.get()
+
   fun scanRootFolder(
     root: Path,
     forceDirectoryModifiedTime: Boolean = false,
@@ -205,6 +219,7 @@ class FileSystemScanner(
             file: Path?,
             exc: IOException?,
           ): FileVisitResult {
+            failedVisits.incrementAndGet()
             logger.warn { "Could not access: $file" }
             return FileVisitResult.SKIP_SUBTREE
           }

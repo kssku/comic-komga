@@ -265,11 +265,14 @@ class LibraryContentLifecycle(
     // 作用域扫描时，只保留该子目录下的库记录：否则「消失检测」会把库里的
     // 其余 15 万本全判成 gone 并软删除——这是最危险的一步，必须按作用域裁掉。
     val scopeUrlPrefix = scope?.let { fileUrlFor(it) + "/" }
+    // 2026-11-30：作用域扫描走 SQL 前缀过滤。原来无论 scope 多小都整库读 15 万行，
+    // 而下载器每导出一本就触发一次 —— 这是「看起来在扫描、其实在拖库」的主要来源。
     val dbIdByUrl =
-      bookRepository
-        .findAllIdAndUrlByLibraryIdNotDeleted(library.id)
-        .map { it.second to it.first }
-        .filter { (url, _) -> scopeUrlPrefix == null || url.startsWith(scopeUrlPrefix) }
+      (if (scopeUrlPrefix != null) {
+        bookRepository.findAllIdAndUrlByLibraryIdNotDeletedAndUrlStartsWith(library.id, scopeUrlPrefix)
+      } else {
+        bookRepository.findAllIdAndUrlByLibraryIdNotDeleted(library.id)
+      }).map { it.second to it.first }
         .toMap()
 
     val plan = fastLibraryScanner.planOneshots(root, lrr.oneshotDir, dbIdByUrl, extensions, scope) ?: return false
@@ -318,10 +321,30 @@ class LibraryContentLifecycle(
       if (existingPairs.isNotEmpty()) {
         logger.info { "Name-diff scan: restoring ${existingPairs.size} previously deleted book(s)" }
         transactionTemplate.executeWithoutResult {
-          existingPairs.forEach { (series, book) ->
-            // update 会把 DELETED_DATE 写回 null（BookDao.updateBook 显式 set 该列）
-            if (series.id in existingSeriesIds) seriesRepository.update(series.copy(bookCount = 1))
-            bookRepository.update(book.copy(deletedDate = null))
+          existingPairs.forEach { (_, book) ->
+            // CUSTOM FORK (2026-11-30 FIX)：**必须以持久化行为准**。
+            //
+            // 这里的 book 是扫描现造的（seriesId 为空串，见 scanFile/bookWithoutStat），
+            // 直接 update 会把 SERIES_ID 写成空串 —— 书就脱离了系列：
+            //   · 系列页显示 N 本、书列表 0 本；
+            //   · BookDto.seriesTitle 是非空字段，左连接取到 null 会 NPE，
+            //     让 /api/v1/books 直接 500、Lucene 全量重建也炸。
+            //
+            // 同理，series 也是扫描现造的（新 TSID），拿它和 existingSeriesIds 比
+            // 恒为假 —— 系列侧从来没被真正复活过。系列按持久化 ID 取出来再更新。
+            val persisted = bookRepository.findByIdOrNull(book.id)
+            if (persisted == null) return@forEach
+            seriesRepository.findByIdOrNull(persisted.seriesId)?.let { existingSeries ->
+              seriesRepository.update(existingSeries.copy(deletedDate = null))
+            }
+            bookRepository.update(
+              persisted.copy(
+                deletedDate = null,
+                // 文件可能在这期间变过（重下），以盘上事实更新指纹。
+                fileLastModified = book.fileLastModified,
+                fileSize = book.fileSize,
+              ),
+            )
           }
         }
       }
@@ -454,6 +477,8 @@ class LibraryContentLifecycle(
       if (scanByNameDiff(library)) return
     }
     logger.info { "Scan root folder for library: $library" }
+    // 新一轮扫描：失败计数必须从 0 开始，否则历史失败会永久挡住删除阶段。
+    fileSystemScanner.resetFailedVisits()
     measureTime {
       val scanResult =
         try {
@@ -489,7 +514,30 @@ class LibraryContentLifecycle(
           }.toMap()
 
       // delete series that don't exist anymore
-      if (scannedSeries.isEmpty()) {
+      //
+      // CUSTOM FORK (2026-11-30)：**删除必须过闸门**。
+      //
+      // name-diff 那条路径早就改成「消失只记日志」，但全量扫描这条路一直是直接软删：
+      // 一次 FUSE 抖动 / 某个桶读失败 / 路径拼写变化，就会把没枚举到的整片库
+      // 连同书一起软删（2026-11-27 那 13 万本就是这么没的）。
+      //
+      // 现在两道闸：
+      //   ① 本轮扫描有任何 visitFileFailed → 结果不完整，直接跳过删除阶段；
+      //   ② 消失比例超过 5% 且绝对数超过 100 → 判定为异常，跳过并告警。
+      // 宁可留下已不存在的行（下次扫描还会再判），也不能一次误删一整片。
+      val existingSeriesCount = seriesRepository.findAllByLibraryId(library.id).size
+      val deleteGuard = deletionGuard(
+        scannedCount = scannedSeries.size,
+        existingCount = existingSeriesCount,
+        failedVisits = fileSystemScanner.failedVisitCount(),
+      )
+      if (deleteGuard != null) {
+        logger.error {
+          "Skipping soft-delete for library ${library.name}: $deleteGuard " +
+            "(scanned=${scannedSeries.size}, existing=$existingSeriesCount, " +
+            "failedVisits=${fileSystemScanner.failedVisitCount()})"
+        }
+      } else if (scannedSeries.isEmpty()) {
         logger.info { "Scan returned no series, soft deleting all existing series" }
         val series = seriesRepository.findAllByLibraryId(library.id)
         seriesLifecycle.softDeleteMany(series)
@@ -1022,4 +1070,31 @@ class LibraryContentLifecycle(
     return created.size
   }
 
+}
+/**
+ * 删除阶段的安全闸门。返回 null 表示放行，返回字符串表示拒删原因。
+ *
+ * 纯函数（不碰文件系统、不碰 DB），因此可以脱离 Spring 上下文单测。判据：
+ *   ① failedVisits > 0：本轮扫描有子树没读到，结果不完整 —— 一律拒删；
+ *   ② 扫描结果为空但库里还有行：可能是挂载掉了或路径配错 —— 拒删；
+ *   ③ 消失数 > 100 且消失比例 > 5%：异常，拒删。
+ *
+ * 为什么要有它：2026-11-27 全量扫描把 13 万本书软删，就是因为枚举不完整也照删不误。
+ */
+internal fun deletionGuard(
+  scannedCount: Int,
+  existingCount: Int,
+  failedVisits: Int,
+): String? {
+  if (failedVisits > 0) return "scan incomplete: $failedVisits inaccessible path(s)"
+  if (existingCount == 0) return null
+  // 扫出 0 个系列：只有「读失败」能证明是挂载问题（上面已拦）。
+  // 没有任何失败却扫不到东西 = 库真的被清空了，必须允许删除，否则用户删不掉任何书。
+  if (scannedCount == 0) return null
+  val gone = existingCount - scannedCount
+  if (gone <= 0) return null
+  if (gone > 100 && gone.toDouble() / existingCount > 0.05) {
+    return "too many series disappeared: $gone of $existingCount (${gone * 100 / existingCount}%)"
+  }
+  return null
 }

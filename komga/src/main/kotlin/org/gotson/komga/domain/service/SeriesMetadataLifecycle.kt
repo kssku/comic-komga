@@ -115,12 +115,22 @@ class SeriesMetadataLifecycle(
             .toSet()
             .ifEmpty { null },
         language = patches.mostFrequent { it.language },
-        summary = null,
+        // CUSTOM FORK (2026-11-30)：summary 原来写死 null —— 于是即便 provider 查到了
+        // pica_volumes.description，聚合这一步也会把它扔掉，系列简介恒为空。
+        // 取第一条非空：多卷系列各卷描述通常相同，拼接没有意义。
+        summary = patches.mapNotNull { it.summary }.firstOrNull { it.isNotBlank() },
         readingDirection = patches.mostFrequent { it.readingDirection },
         ageRating = patches.mapNotNull { it.ageRating }.maxOrNull(),
         publisher = patches.mostFrequent { it.publisher },
         totalBookCount = patches.mapNotNull { it.totalBookCount }.maxOrNull(),
         collections = emptySet(),
+        // CUSTOM FORK (2026-11-30)：系列级标签取并集（PG 的 work_tags）。
+        tags =
+          patches
+            .mapNotNull { it.tags }
+            .flatten()
+            .toSet()
+            .ifEmpty { null },
       )
 
     handlePatchForSeriesMetadata(aggregatedPatch, series)

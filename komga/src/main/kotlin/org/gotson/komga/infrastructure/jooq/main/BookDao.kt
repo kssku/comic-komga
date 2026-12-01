@@ -111,6 +111,21 @@ class BookDao(
       .fetch()
       .map { it[b.ID] to it[b.URL] }
 
+  // CUSTOM FORK (2026-11-30)：作用域扫描的前缀下推。
+  // 15 万行的库每导出一次就全量读一遍太浪费，SQL 里 LIKE 'prefix%' 只回几百行。
+  override fun findAllIdAndUrlByLibraryIdNotDeletedAndUrlStartsWith(
+    libraryId: String,
+    urlPrefix: String,
+  ): Collection<Pair<String, String>> =
+    dslRO
+      .select(b.ID, b.URL)
+      .from(b)
+      .where(b.LIBRARY_ID.eq(libraryId))
+      .and(b.DELETED_DATE.isNull)
+      .and(b.URL.startsWith(urlPrefix))
+      .fetch()
+      .map { it[b.ID] to it[b.URL] }
+
   override fun findAllDeletedByFileSize(fileSize: Long): Collection<Book> =
     dslRO
       .selectFrom(b)

@@ -182,7 +182,10 @@ class RegisterBookController(
           seriesMetadataRepository.findByIdOrNull(series.id)?.let { meta ->
             seriesMetadataRepository.update(
               meta.copy(
-                title = patch.title ?: meta.title,
+                // CUSTOM FORK (2026-11-30)：尊重用户的锁定开关。
+                // 原来直接覆盖，用户锁过的标题每导出一卷就被改写一次。
+                title = if (meta.titleLock) meta.title else (patch.title ?: meta.title),
+                summary = if (meta.summaryLock) meta.summary else (patch.summary ?: meta.summary),
                 tags = meta.tags + (patch.tags ?: emptySet()),
               ),
             )
@@ -197,6 +200,14 @@ class RegisterBookController(
           scanned.copy(
             libraryId = library.id,
             number = fileSystemScanner.parseVolumeNumber(filePath.nameWithoutExtension),
+            // CUSTOM FORK (2026-11-30 FIX)：必须带上 oneshot，与上面建的 series 一致。
+            //
+            // 漏了它会有三个连锁后果（2026-11-30 审查实测）：
+            //   ① ComicInfoProvider 刷新时按「父目录名」当 comic_id → 拿到桶名（1-50000），
+            //      查不到元数据，这本书永远只有数字标题；
+            //   ② 紧接着的 series 刷新会用「书名（=数字 id）」覆盖掉登记时写对的系列标题；
+            //   ③ 删书走错分支（只删文件、留下空系列）、Kobo/搜索的单行本过滤也会漏掉它。
+            oneshot = isOneshot,
           )
         seriesLifecycle.addBooks(series, listOf(book))
         bookId = book.id

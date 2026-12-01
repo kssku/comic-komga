@@ -53,6 +53,8 @@ class MetadataApplier {
         language = getIfNotLocked(language, patch.language, languageLock),
         genres = getIfNotLocked(genres, patch.genres, genresLock),
         totalBookCount = getIfNotLocked(totalBookCount, patch.totalBookCount, totalBookCountLock),
+        // CUSTOM FORK (2026-11-30)：系列级标签也要走锁定语义（tagsLock）。
+        tags = getIfNotLocked(tags, patch.tags, tagsLock),
       )
     }
 }

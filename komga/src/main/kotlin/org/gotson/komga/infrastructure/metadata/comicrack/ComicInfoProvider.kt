@@ -172,26 +172,41 @@ class ComicInfoProvider(
     // CUSTOM FORK: a one-shot archive carries no ComicInfo <Series> that is meaningful as a
     // Komga series name (it holds the author or the scanlation group). Use the external
     // comic-meta title instead, which costs no archive read.
-    if (book.book.oneshot) {
-      val site = comicMetaRepository.siteForPath(book.book.path)
-      val meta = if (site != null) comicMetaRepository.findBookMetadata(site, book.book.name) else comicMetaRepository.findBookMetadata(book.book.name)
-      if (meta == null && comicMetaRepository.isComicMetaManaged(book.book.path)) return null
-      meta?.title?.let { title ->
-        return SeriesMetadataPatch(
-          title = title,
-          titleSort = title,
-          status = null,
-          summary = null,
-          readingDirection = null,
-          publisher = null,
-          ageRating = null,
-          language = null,
-          genres = null,
-          totalBookCount = null,
-          collections = emptySet(),
-        )
+    // CUSTOM FORK (2026-11-30 FIX)：oneshot 与 series 统一走「正确的 comic_id」。
+    //
+    // 原来只有 oneshot 分支查 PG：series 布局落到 getComicInfo（读归档 XML），
+    // 而没分析过的书 media.files 为空 → 直接 null → 系列标题永远是数字目录名。
+    // 现在两条布局都先查 PG（一次查询，不碰挂载），命中就连 summary 一起返回。
+    //
+    // comic_id 口径：oneshot = 文件名；series = 父目录名（= 系列 id）。
+    val seriesComicId =
+      if (book.book.oneshot) book.book.name
+      else book.book.path.parent?.fileName?.toString() ?: book.book.name
+    val seriesSite = comicMetaRepository.siteForPath(book.book.path)
+    val seriesMeta =
+      if (seriesSite != null) {
+        comicMetaRepository.findBookMetadata(seriesSite, seriesComicId)
+      } else {
+        comicMetaRepository.findBookMetadata(seriesComicId)
       }
+    seriesMeta?.title?.let { title ->
+      return SeriesMetadataPatch(
+        title = title,
+        titleSort = title,
+        status = null,
+        summary = seriesMeta.summary?.let { stripHtml(it) }?.ifBlank { null },
+        tags = seriesMeta.tags,
+        readingDirection = null,
+        publisher = null,
+        ageRating = null,
+        language = null,
+        genres = null,
+        totalBookCount = null,
+        collections = emptySet(),
+      )
     }
+    // 外置库管着这本书但没有这行：不要回落到读归档（云端 FUSE 上等于整包下载）。
+    if (comicMetaRepository.isComicMetaManaged(book.book.path)) return null
 
     getComicInfo(book, importExternalXml)?.let { comicInfo ->
       val readingDirection =
@@ -288,3 +303,27 @@ fun computeSeriesFromSeriesAndVolume(
   series?.ifBlank { null }?.let { s ->
     s + (volume?.let { if (it != 1) " ($it)" else "" } ?: "")
   }
+/**
+ * 源站简介常混着抓取残留的 HTML（`<p id="rm-state" style=...>`、`&nbsp;`、多余空行）。
+ * 直接写进 Komga 会在简介栏里显示成一堆标签，所以入库前先洗一遍：
+ *   1. 去掉 script/style 段与所有标签；
+ *   2. 解常见 HTML 实体（不引入第三方库，够用即可）；
+ *   3. 折叠连续空白、限制长度（Komga 的 summary 列不需要千字长文）。
+ *
+ * 只做「安全清洗」，不做语义改写：抓不到正文就保持原样截断。
+ */
+private fun stripHtml(input: String): String {
+  var text = input
+  text = text.replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
+  text = text.replace(Regex("(?s)<[^>]+>"), " ")
+  text = text
+    .replace("&nbsp;", " ")
+    .replace("&amp;", "&")
+    .replace("&lt;", "<")
+    .replace("&gt;", ">")
+    .replace("&quot;", "\"")
+    .replace("&#39;", "'")
+  text = text.replace(Regex("[\\t\\x0B\\f\\r ]+"), " ")
+  text = text.replace(Regex("\\n{3,}"), "\n\n")
+  return text.trim().take(4000)
+}

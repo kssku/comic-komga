@@ -33,6 +33,20 @@ interface BookRepository {
    */
   fun findAllIdAndUrlByLibraryIdNotDeleted(libraryId: String): Collection<Pair<String, String>>
 
+  /**
+   * CUSTOM FORK (2026-11-30)：按 URL 前缀取 (id, url)，供**作用域扫描**使用。
+   *
+   * 下载器每导出一本就触发一次 scan?path=…；原先无论作用域多小，都会把整库
+   * （15 万行）读进内存再过滤，等于每导出一本读一次全表。前缀下推到 SQL 后，
+   * 一次作用域扫描只剩几百行。
+   *
+   * 接口给默认实现，是为了不破坏测试里的 fake/mock —— Dao 侧会覆写。
+   */
+  fun findAllIdAndUrlByLibraryIdNotDeletedAndUrlStartsWith(
+    libraryId: String,
+    urlPrefix: String,
+  ): Collection<Pair<String, String>> = findAllIdAndUrlByLibraryIdNotDeleted(libraryId).filter { it.second.startsWith(urlPrefix) }
+
   fun findAll(
     searchCondition: SearchCondition.Book?,
     searchContext: SearchContext,

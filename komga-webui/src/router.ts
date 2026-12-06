@@ -91,6 +91,11 @@ const router = new Router({
           component: () => import(/* webpackChunkName: "dashboard" */ './views/DashboardView.vue'),
         },
         {
+          path: '/download',
+          name: 'download',
+          component: () => import(/* webpackChunkName: "download" */ './views/DownloadView.vue'),
+        },
+        {
           path: '/settings/users',
           name: 'settings-users',
           beforeEnter: adminGuard,

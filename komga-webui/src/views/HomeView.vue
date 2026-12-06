@@ -67,6 +67,15 @@
             </v-list-item-content>
           </v-list-item>
 
+          <v-list-item :to="{name: 'download'}">
+            <v-list-item-icon>
+              <v-icon>mdi-download</v-icon>
+            </v-list-item-icon>
+            <v-list-item-content>
+              <v-list-item-title>下载</v-list-item-title>
+            </v-list-item-content>
+          </v-list-item>
+
           <!--   LIBRARIES     -->
           <v-list-item :to="{name:'libraries', params: {libraryId: LIBRARIES_ALL}}">
             <v-list-item-icon>

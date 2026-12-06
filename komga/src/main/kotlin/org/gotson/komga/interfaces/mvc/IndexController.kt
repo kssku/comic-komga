@@ -36,6 +36,14 @@ class IndexController(
     return "index-classic"
   }
 
+  // CUSTOM FORK: next-ui 的文件式路由页面 /download（下载模块）。
+  // next-ui 是 SPA，深链需要服务端回退到同一个入口模板；否则刷新就是 404。
+  @GetMapping("/download")
+  fun indexDownload(model: Model): String {
+    model.addAttribute("baseUrl", baseUrl)
+    return "index-next"
+  }
+
   @GetMapping(value = ["/next", "/next/**"])
   fun indexNext(model: Model): String {
     model.addAttribute("baseUrl", baseUrl)

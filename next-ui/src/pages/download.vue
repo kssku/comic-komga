@@ -1,0 +1,249 @@
+<template>
+  <v-container fluid class="pa-0 pa-sm-4">
+    <v-card class="mb-3" variant="outlined">
+      <v-card-text>
+        <v-row dense align="center">
+          <v-col cols="12" md="2">
+            <v-select
+              v-model="source"
+              :items="sources"
+              item-title="displayName"
+              item-value="id"
+              label="源站"
+              density="comfortable"
+              variant="outlined"
+              hide-details
+            />
+          </v-col>
+          <v-col cols="12" md="7">
+            <v-text-field
+              v-model="keyword"
+              label="搜索标题 / 作者 / 标签"
+              density="comfortable"
+              variant="outlined"
+              hide-details
+              @keydown.enter="search"
+            />
+          </v-col>
+          <v-col cols="12" md="3">
+            <v-btn block color="primary" variant="flat" :loading="searching" @click="search">
+              搜索
+            </v-btn>
+          </v-col>
+        </v-row>
+        <div class="text-caption text-medium-emphasis mt-2">
+          下载在 Komga 进程内执行，完成后自动登记进库。
+        </div>
+      </v-card-text>
+    </v-card>
+
+    <v-card class="mb-3" variant="outlined">
+      <v-card-title class="d-flex align-center">
+        <span class="text-subtitle-1">搜索结果</span>
+        <v-spacer />
+        <span class="text-caption text-medium-emphasis">{{ resultInfo }}</span>
+      </v-card-title>
+      <v-card-text>
+        <v-row dense>
+          <v-col
+            v-for="doc in docs"
+            :key="doc.id"
+            cols="6"
+            sm="4"
+            md="3"
+            lg="2"
+          >
+            <v-card variant="outlined" class="h-100 d-flex flex-column">
+              <v-img :src="doc.image" height="200" contain class="bg-surface-variant">
+                <template #placeholder>
+                  <div class="d-flex align-center justify-center h-100">
+                    <v-icon>i-mdi:image-off</v-icon>
+                  </div>
+                </template>
+              </v-img>
+              <v-card-text class="pa-2 flex-grow-0">
+                <div class="text-body-2" style="height: 2.7em; overflow: hidden">{{ doc.name }}</div>
+                <div class="text-caption text-medium-emphasis">
+                  {{ doc.category }}<span v-if="doc.pages"> · {{ doc.pages }} 页</span>
+                </div>
+              </v-card-text>
+              <v-card-actions class="pa-2 pt-0">
+                <v-btn
+                  block
+                  size="small"
+                  color="primary"
+                  variant="flat"
+                  :disabled="doc.queued"
+                  @click="enqueue(doc)"
+                >
+                  {{ doc.queued ? '已入队' : (doc.isSeries ? '下载系列' : '下载') }}
+                </v-btn>
+              </v-card-actions>
+            </v-card>
+          </v-col>
+        </v-row>
+      </v-card-text>
+    </v-card>
+
+    <v-card variant="outlined">
+      <v-card-title class="d-flex align-center">
+        <span class="text-subtitle-1">队列</span>
+        <v-spacer />
+        <v-btn size="small" variant="text" @click="loadQueue">刷新</v-btn>
+      </v-card-title>
+      <v-table density="comfortable">
+        <thead>
+          <tr>
+            <th class="text-left">状态</th>
+            <th class="text-left">类型</th>
+            <th class="text-left">目标</th>
+            <th class="text-left">页数</th>
+            <th class="text-left">体积</th>
+            <th class="text-left">信息</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="job in jobs" :key="job.id">
+            <td>
+              <v-chip size="small" :color="stateColor(job.state)" variant="tonal">{{ job.state }}</v-chip>
+            </td>
+            <td>{{ job.kind === 'series' ? '系列' : '单本' }}</td>
+            <td>{{ job.sourceId }} / {{ job.targetId }}</td>
+            <td>{{ job.pages || '' }}</td>
+            <td>{{ job.bytes ? (job.bytes / 1048576).toFixed(1) + ' MB' : '' }}</td>
+            <td class="text-caption">{{ (job.message || '').substring(0, 60) }}</td>
+            <td>
+              <v-btn v-if="job.state === 'Queued'" size="small" variant="text" @click="cancel(job)">
+                取消
+              </v-btn>
+            </td>
+          </tr>
+          <tr v-if="!jobs.length">
+            <td colspan="7" class="text-caption text-medium-emphasis">队列为空</td>
+          </tr>
+        </tbody>
+      </v-table>
+    </v-card>
+
+    <v-snackbar v-model="snackbar" :timeout="2500">{{ snackbarText }}</v-snackbar>
+  </v-container>
+</template>
+
+<script setup lang="ts">
+const API = '/api/v1/download/native'
+
+interface Doc {
+  id: string
+  name: string
+  image: string
+  category?: string
+  pages?: number
+  isSeries?: boolean
+  queued?: boolean
+}
+
+interface Job {
+  id: string
+  kind: string
+  sourceId: string
+  targetId: string
+  state: string
+  pages?: number
+  bytes?: number
+  message?: string
+}
+
+const source = ref('wnacg')
+const sources = ref([{ id: 'wnacg', displayName: '绅士漫画（wnacg）' }])
+const keyword = ref('')
+const docs = ref<Doc[]>([])
+const jobs = ref<Job[]>([])
+const resultInfo = ref('')
+const searching = ref(false)
+const snackbar = ref(false)
+const snackbarText = ref('')
+
+let timer: ReturnType<typeof setInterval> | undefined
+
+async function jsonFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { credentials: 'same-origin', ...init })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as T
+}
+
+async function loadSources() {
+  try {
+    const list = await jsonFetch<Array<{ id: string; displayName: string }>>(`${API}/sources`)
+    if (list.length) sources.value = list
+  } catch {
+    // 保留默认
+  }
+}
+
+async function search() {
+  if (!keyword.value.trim()) return
+  searching.value = true
+  resultInfo.value = '搜索中…'
+  try {
+    const data = await jsonFetch<{ total?: number; docs?: Doc[] }>(
+      `${API}/search/${source.value}?keyword=${encodeURIComponent(keyword.value)}&page=1`,
+    )
+    docs.value = (data.docs || []).map((d) => ({ ...d, queued: false }))
+    resultInfo.value = data.total ? `共 ${data.total} 条` : '无结果'
+  } catch {
+    resultInfo.value = '搜索失败'
+  } finally {
+    searching.value = false
+  }
+}
+
+async function enqueue(doc: Doc) {
+  const path = doc.isSeries
+    ? `${API}/queue-series/${source.value}/${doc.id}`
+    : `${API}/queue/${source.value}/${doc.id}`
+  try {
+    await fetch(path, { method: 'POST', credentials: 'same-origin' })
+    doc.queued = true
+    toast(doc.isSeries ? '系列已入队' : '已入队')
+    await loadQueue()
+  } catch {
+    toast('入队失败')
+  }
+}
+
+async function loadQueue() {
+  try {
+    jobs.value = await jsonFetch<Job[]>(`${API}/queue`)
+  } catch {
+    // 忽略轮询失败
+  }
+}
+
+async function cancel(job: Job) {
+  await fetch(`${API}/queue/${job.id}/cancel`, { method: 'POST', credentials: 'same-origin' })
+  await loadQueue()
+}
+
+function stateColor(state: string) {
+  if (state === 'Done') return 'success'
+  if (state === 'Failed') return 'error'
+  if (state === 'Running') return 'warning'
+  return 'default'
+}
+
+function toast(text: string) {
+  snackbarText.value = text
+  snackbar.value = true
+}
+
+onMounted(async () => {
+  await loadSources()
+  await loadQueue()
+  timer = setInterval(loadQueue, 5000)
+})
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
+</script>

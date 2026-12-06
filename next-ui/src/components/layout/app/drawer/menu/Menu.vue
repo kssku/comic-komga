@@ -3,6 +3,7 @@
     <LayoutAppDrawerMenuLibraries />
     <LayoutAppDrawerMenuImport v-if="isAdmin" />
     <LayoutAppDrawerMenuMedia v-if="isAdmin" />
+    <LayoutAppDrawerMenuDownload />
     <LayoutAppDrawerMenuHistory v-if="isAdmin" />
     <LayoutAppDrawerMenuServer v-if="isAdmin" />
     <LayoutAppDrawerMenuClassicUi />

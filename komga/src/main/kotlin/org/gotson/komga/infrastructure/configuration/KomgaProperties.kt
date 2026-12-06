@@ -224,6 +224,9 @@ class KomgaProperties {
     var pragmas: Map<String, String> = emptyMap()
 
     var checkLocalFilesystem: Boolean = true
+
+    /** url 非空即使用 PostgreSQL（主库 / tasks / sessions 三个库共用这套判定） */
+    fun isPostgres() = !url.isNullOrBlank()
   }
 
   class Fonts {

@@ -28,25 +28,28 @@ class DataSourcesConfiguration(
   }
 
   /** P-B 实验：外部 PostgreSQL 的主库连接池 */
-  private fun buildPostgres(poolName: String): HikariDataSource =
+  private fun buildPostgres(
+    poolName: String,
+    props: KomgaProperties.Database,
+    minPool: Int = POSTGRES_MIN_POOL,
+  ): HikariDataSource =
     HikariDataSource(
       HikariConfig().apply {
         this.poolName = poolName
         driverClassName = "org.postgresql.Driver"
-        jdbcUrl = komgaProperties.database.url
-        username = komgaProperties.database.username
-        password = komgaProperties.database.password
+        jdbcUrl = props.url
+        username = props.username
+        password = props.password
         // Flyway 初始化时需要并发拿连接（迁移 + 元数据），池子至少 3 条；
         // SQLite 那边 pool=1 是为写串行化，PG 不需要
-        maximumPoolSize =
-          (komgaProperties.database.poolSize ?: komgaProperties.database.maxPoolSize).coerceAtLeast(POSTGRES_MIN_POOL)
+        maximumPoolSize = (props.poolSize ?: props.maxPoolSize).coerceAtLeast(minPool)
       },
     )
 
   @Bean("sqliteDataSourceRW")
   @Primary
   fun sqliteDataSourceRW(): DataSource =
-    if (isPostgres) buildPostgres("PostgresMainPoolRW")
+    if (isPostgres) buildPostgres("PostgresMainPoolRW", komgaProperties.database)
     else
     buildDataSource("SqliteMainPoolRW", SqliteUdfDataSource::class.java, komgaProperties.database)
       .apply {
@@ -64,6 +67,8 @@ class DataSourcesConfiguration(
 
   @Bean("tasksDataSourceRW")
   fun tasksDataSourceRW(): DataSource =
+    if (komgaProperties.tasksDb.isPostgres()) buildPostgres("PostgresTasksPoolRW", komgaProperties.tasksDb, 2)
+    else
     buildDataSource("SqliteTasksPoolRW", SQLiteDataSource::class.java, komgaProperties.tasksDb)
       .apply {
         // pool size is always 1:
@@ -74,7 +79,8 @@ class DataSourcesConfiguration(
 
   @Bean("tasksDataSourceRO")
   fun tasksDataSourceRO(): DataSource =
-    if (komgaProperties.tasksDb.shouldSeparateReadFromWrites())
+    if (komgaProperties.tasksDb.isPostgres()) tasksDataSourceRW()
+    else if (komgaProperties.tasksDb.shouldSeparateReadFromWrites())
       buildDataSource("SqliteTasksPoolRO", SQLiteDataSource::class.java, komgaProperties.tasksDb)
     else
       tasksDataSourceRW()
@@ -86,7 +92,9 @@ class DataSourcesConfiguration(
   )
   @Bean("sessionsDataSource")
   @SpringSessionDataSource
-  fun sessionsDataSource(): DataSource = buildDataSource("SqliteSessionsPool", SQLiteDataSource::class.java, komgaProperties.sessionsDb)
+  fun sessionsDataSource(): DataSource =
+    if (komgaProperties.sessionsDb.isPostgres()) buildPostgres("PostgresSessionsPool", komgaProperties.sessionsDb, 2)
+    else buildDataSource("SqliteSessionsPool", SQLiteDataSource::class.java, komgaProperties.sessionsDb)
 
   private fun buildDataSource(
     poolName: String,

@@ -11,6 +11,7 @@ import javax.sql.DataSource
 class FlywayTasksMigrationInitializer(
   @Qualifier("tasksDataSourceRW")
   private val tasksDataSource: DataSource,
+  private val komgaProperties: org.gotson.komga.infrastructure.configuration.KomgaProperties,
   // CUSTOM FORK: the tasks database gets its own Flyway instance and therefore does NOT inherit
   // spring.flyway.out-of-order from the main datasource. When the fork adds a task migration
   // newer than an upstream one (fork V20261122 vs upstream V20261002), an existing installation
@@ -22,7 +23,7 @@ class FlywayTasksMigrationInitializer(
   override fun afterPropertiesSet() {
     Flyway
       .configure()
-      .locations("classpath:tasks/migration/sqlite")
+      .locations("classpath:tasks/migration/" + if (komgaProperties.tasksDb.isPostgres()) "postgresql" else "sqlite")
       .outOfOrder(outOfOrder)
       .dataSource(tasksDataSource)
       .load()

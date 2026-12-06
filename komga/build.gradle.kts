@@ -288,6 +288,8 @@ val pgCodegen = providers.gradleProperty("komgaJooqDb").orNull == "postgres"
 val pgCodegenUrl = providers.gradleProperty("komgaJooqUrl").orNull ?: "jdbc:postgresql://192.168.31.154:55432/komga_spike"
 val pgCodegenUser = providers.gradleProperty("komgaJooqUser").orNull ?: "comic"
 val pgCodegenPass = providers.gradleProperty("komgaJooqPass").orNull ?: ""
+val pgTasksUrl = providers.gradleProperty("komgaJooqTasksUrl").orNull
+  ?: "jdbc:postgresql://192.168.31.154:55432/komga_tasks"
 
 val sqliteUrls =
   mapOf(
@@ -386,12 +388,22 @@ jooq {
       jooqConfiguration {
         logging = org.jooq.meta.jaxb.Logging.WARN
         jdbc {
-          driver = "org.sqlite.JDBC"
-          url = sqliteUrls["tasks"]
+          if (pgCodegen) {
+            driver = "org.postgresql.Driver"
+            url = pgTasksUrl
+            user = pgCodegenUser
+            password = pgCodegenPass
+          } else {
+            driver = "org.sqlite.JDBC"
+            url = sqliteUrls["tasks"]
+          }
         }
         generator {
           database {
-            name = "org.jooq.meta.sqlite.SQLiteDatabase"
+            name = if (pgCodegen) "org.jooq.meta.postgres.PostgresDatabase" else "org.jooq.meta.sqlite.SQLiteDatabase"
+            if (pgCodegen) {
+              inputSchema = "public"
+            }
           }
           target {
             packageName = "org.gotson.komga.jooq.tasks"

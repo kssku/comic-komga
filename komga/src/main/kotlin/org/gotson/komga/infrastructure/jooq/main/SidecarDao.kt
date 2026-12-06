@@ -37,7 +37,7 @@ class SidecarDao(
         sidecar.parentUrl.toString(),
         sidecar.lastModifiedTime,
         libraryId,
-      ).onDuplicateKeyUpdate()
+      ).onConflict(sc.URL).doUpdate()
       .set(sc.LAST_MODIFIED_TIME, sidecar.lastModifiedTime)
       .set(sc.PARENT_URL, sidecar.parentUrl.toString())
       .set(sc.LIBRARY_ID, libraryId)

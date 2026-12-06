@@ -116,7 +116,7 @@ class ReadProgressDao(
         deviceId,
         deviceName,
         locator?.let { mapper.serializeJsonGz(it) },
-      ).onDuplicateKeyUpdate()
+      ).onConflict(r.USER_ID, r.BOOK_ID).doUpdate()
       .set(r.PAGE, page)
       .set(r.COMPLETED, completed)
       .set(r.READ_DATE, readDate.toUTC())

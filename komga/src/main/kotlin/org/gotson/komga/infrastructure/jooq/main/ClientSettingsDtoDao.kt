@@ -37,7 +37,7 @@ class ClientSettingsDtoDao(
     dslRW
       .insertInto(g, g.KEY, g.VALUE, g.ALLOW_UNAUTHORIZED)
       .values(key, value, allowUnauthorized)
-      .onDuplicateKeyUpdate()
+      .onConflict(g.KEY).doUpdate()
       .set(g.VALUE, value)
       .execute()
   }
@@ -50,7 +50,7 @@ class ClientSettingsDtoDao(
     dslRW
       .insertInto(u, u.USER_ID, u.KEY, u.VALUE)
       .values(userId, key, value)
-      .onDuplicateKeyUpdate()
+      .onConflict(u.USER_ID, u.KEY).doUpdate()
       .set(u.VALUE, value)
       .execute()
   }

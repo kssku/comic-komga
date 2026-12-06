@@ -16,12 +16,13 @@ import javax.sql.DataSource
 class FlywaySessionsMigrationInitializer(
   @Qualifier("sessionsDataSource")
   private val sessionsDataSource: DataSource,
+  private val komgaProperties: org.gotson.komga.infrastructure.configuration.KomgaProperties,
 ) : InitializingBean {
   // by default Spring Boot will perform migration only on the @Primary datasource
   override fun afterPropertiesSet() {
     Flyway
       .configure()
-      .locations("classpath:sessions/migration/sqlite")
+      .locations("classpath:sessions/migration/" + if (komgaProperties.sessionsDb.isPostgres()) "postgresql" else "sqlite")
       .dataSource(sessionsDataSource)
       .load()
       .apply {

@@ -26,7 +26,7 @@ class BookProjectionDao(
     dslRW
       .insertInto(p, p.BOOK_ID, p.PROFILE, p.FILE_SIZE)
       .values(projection.bookId, projection.profile, projection.fileSize)
-      .onDuplicateKeyUpdate()
+      .onConflict(p.BOOK_ID, p.PROFILE).doUpdate()
       .set(p.FILE_SIZE, p.FILE_SIZE)
       .set(p.LAST_MODIFIED_DATE, LocalDateTime.now(ZoneId.of("Z")))
       .execute()

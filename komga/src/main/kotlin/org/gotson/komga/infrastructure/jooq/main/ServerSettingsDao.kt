@@ -30,7 +30,7 @@ class ServerSettingsDao(
     dslRW
       .insertInto(s)
       .values(key, value)
-      .onDuplicateKeyUpdate()
+      .onConflict(s.KEY).doUpdate()
       .set(s.VALUE, value)
       .execute()
   }

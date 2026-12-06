@@ -1,0 +1,16 @@
+# Komga + PostgreSQL 合并镜像（P-B 第二阶段）
+# 基础用官方 postgres:16（自带 initdb/pg_ctl/gosu），JRE 从 temurin 镜像整目录拷过来，
+# 不走 apt，构建过程不需要外网。
+FROM postgres:16
+
+COPY --from=eclipse-temurin:21-jre /opt/java/openjdk /opt/java/openjdk
+ENV JAVA_HOME=/opt/java/openjdk \
+    PATH=/opt/java/openjdk/bin:$PATH \
+    PGDATA=/var/lib/postgresql/data
+
+COPY komga.jar /app/komga.jar
+COPY entrypoint.sh /usr/local/bin/komga-entrypoint.sh
+RUN chmod +x /usr/local/bin/komga-entrypoint.sh
+
+EXPOSE 25600
+ENTRYPOINT ["/usr/local/bin/komga-entrypoint.sh"]

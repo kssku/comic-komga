@@ -18,7 +18,9 @@ import javax.sql.DataSource
 // taken from https://github.com/spring-projects/spring-boot/blob/v3.1.4/spring-boot-project/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/jooq/JooqAutoConfiguration.java
 // as advised in https://docs.spring.io/spring-boot/docs/3.1.4/reference/htmlsingle/#howto.data-access.configure-jooq-with-multiple-datasources
 @Configuration
-class KomgaJooqConfiguration {
+class KomgaJooqConfiguration(
+  private val komgaProperties: org.gotson.komga.infrastructure.configuration.KomgaProperties,
+) {
   @Bean("dslContextRW")
   @Primary
   fun mainDslContextRW(
@@ -51,7 +53,13 @@ class KomgaJooqConfiguration {
     @Qualifier("tasksDataSourceRW") dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
-  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders, SQLDialect.SQLITE)
+  ): DSLContext =
+    createDslContext(
+      dataSource,
+      transactionProvider,
+      executeListenerProviders,
+      if (komgaProperties.tasksDb.isPostgres()) SQLDialect.POSTGRES else SQLDialect.SQLITE,
+    )
 
   @Bean("tasksDslContextRO")
   fun tasksDslContextRO(
@@ -59,8 +67,12 @@ class KomgaJooqConfiguration {
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
   ): DSLContext =
-    // tasks 库始终是 SQLite（独立 datasource），不跟主库方言走
-    createDslContext(dataSource, transactionProvider, executeListenerProviders, SQLDialect.SQLITE)
+    createDslContext(
+      dataSource,
+      transactionProvider,
+      executeListenerProviders,
+      if (komgaProperties.tasksDb.isPostgres()) SQLDialect.POSTGRES else SQLDialect.SQLITE,
+    )
 
   private fun createDslContext(
     dataSource: DataSource,

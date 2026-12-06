@@ -175,7 +175,9 @@ class TasksDao(
         javaClass.typeName,
         javaClass.simpleName,
         objectMapper.writeValueAsString(this),
-      ).onDuplicateKeyUpdate()
+      // onClickDoNothing 允许省略冲突目标，但 ON CONFLICT DO UPDATE 在 PG 里必须指明；
+      // SQLite 允许省略，所以这里显式写主键（MySQL 语义由 jOOQ 自行处理）
+      ).onConflict(t.ID).doUpdate()
       .set(t.GROUP_ID, groupId)
       .set(t.PRIORITY, priority)
       .set(t.CLASS, javaClass.typeName)

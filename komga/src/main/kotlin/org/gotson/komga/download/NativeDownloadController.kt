@@ -28,6 +28,14 @@ class NativeDownloadController(
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
 
+  /** 系列本：逐章下载 → {site}/series/{bucket}/{id}/{order}.cbz，并自动登记 */
+  @PostMapping("/fetch-series/{sourceId}/{seriesId}")
+  fun fetchSeries(
+    @PathVariable sourceId: String,
+    @PathVariable seriesId: String,
+  ): DownloadExecutor.SeriesResult =
+    executor.fetchSeries(sourceId, seriesId, imgRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() })
+
   /** 执行下载：取图 → CBZ → 落盘（同步；M3 再改成队列） */
   @PostMapping("/fetch/{sourceId}/{comicId}")
   fun fetch(

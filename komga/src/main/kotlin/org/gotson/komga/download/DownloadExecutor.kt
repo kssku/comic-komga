@@ -13,28 +13,33 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.Duration
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 下载执行器：取图片 → 临时目录 → CBZ → 落盘（M2）。
+ * 下载执行器：取图 → 临时目录 → CBZ → 落盘 → 自动登记（M2）。
  *
- * 布局对齐现有归档：`{site}/oneshots/{bucket}/{comicId}.cbz`，
- * bucket 按 comic id 每 5 万一段（如 250001-300000）。
+ * 布局对齐现有归档：
+ *  - 单行本 `{site}/oneshots/{bucket}/{comicId}.cbz`
+ *  - 系列本 `{site}/series/{bucket}/{seriesId}/{order}.cbz`
+ * bucket = 按 comicId 每 5 万一段（如 400001-450000）。
  *
- * 网络：wnacg 的图片 CDN 必须走代理（国内直连被重置），代理地址来自
- * `komga.download.proxy`（形如 http://192.168.31.125:7890，空则不使用）。
+ * 网络：wnacg 的图片 CDN 需要代理（`komga.download.proxy`）；CDN 对并发敏感，
+ * 默认并发 2，并对 429 做退避。
  */
 @Service
 class DownloadExecutor(
   private val sources: DownloadSources,
-  @param:Value("\${komga.download.output-root:/tmp/komga-downloads}")
+  private val libraryRepository: org.gotson.komga.domain.persistence.LibraryRepository,
+  private val registerBookController: org.gotson.komga.interfaces.api.rest.RegisterBookController,
+  @param:Value("\${komga.download.output-root:/content}")
   private val outputRoot: String,
   @param:Value("\${komga.download.proxy:}")
   private val proxyUrl: String,
-  @param:Value("\${komga.download.concurrency:4}")
+  @param:Value("\${komga.download.concurrency:2}")
   private val concurrency: Int,
   @param:Value("\${komga.download.timeout-seconds:60}")
   private val timeoutSeconds: Long,
@@ -47,42 +52,20 @@ class DownloadExecutor(
     val chapterId: String?,
     val pages: Int,
     val bytes: Long,
-    val path: String,
+    val path: String?,
+    val registered: String?,
   )
 
-  private fun httpClient(): HttpClient {
-    val builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL)
-    if (proxyUrl.isNotBlank()) {
-      val uri = URI.create(proxyUrl)
-      builder.proxy(ProxySelector.of(InetSocketAddress(uri.host, if (uri.port > 0) uri.port else 80)))
-    }
-    return builder.build()
-  }
+  data class SeriesResult(
+    val sourceId: String,
+    val seriesId: String,
+    val chapters: Int,
+    val bytes: Long,
+    val paths: List<String>,
+    val failures: List<String> = emptyList(),
+  )
 
-  private fun normalizeImageUrl(
-    raw: String,
-    imgRoots: List<String>,
-    index: Int,
-  ): String {
-    // 站点给的是 //img5.wnacg.download/... —— host 里的根域在轮换，必须换成本地可用根域
-    if (raw.startsWith("//")) {
-      val rest = raw.removePrefix("//")
-      val slash = rest.indexOf('/')
-      if (slash > 0) {
-        val host = rest.substring(0, slash)
-        val path = rest.substring(slash)
-        val sub = host.substringBefore('.')
-        val roots = imgRoots.ifEmpty { listOf(host.substringAfter('.')) }
-        val root = roots[index % roots.size]
-        val subPool = listOf("img2", "img3", "img4", "img5")
-        val subDomain = subPool[index % subPool.size]
-        return "https://$subDomain.$root$path"
-      }
-      return "https:$raw"
-    }
-    return raw
-  }
-
+  // ── 对外：单行本 ───────────────────────────────────────────
   fun fetch(
     sourceId: String,
     comicId: String,
@@ -94,51 +77,164 @@ class DownloadExecutor(
     if (pages.isEmpty()) throw IllegalStateException("没有取到图片列表")
 
     val tmp = Files.createTempDirectory("komga-dl-")
+    try {
+      val files = downloadPages(pages, tmp)
+      val cbz = packOneshot(sourceId, comicId, files)
+      val registered = register(cbz)
+      logger.info("下载完成 source={} comic={} pages={} bytes={} -> {} ({})", sourceId, comicId, files.size, Files.size(cbz), cbz, registered)
+      return Result(sourceId, comicId, chapterId, files.size, Files.size(cbz), cbz.toString(), registered)
+    } finally {
+      tmp.toFile().deleteRecursively()
+    }
+  }
+
+  // ── 对外：系列本 ───────────────────────────────────────────
+  fun fetchSeries(
+    sourceId: String,
+    seriesId: String,
+    imgRoots: List<String> = emptyList(),
+  ): SeriesResult {
+    val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
+    val chapters = source.chapters(seriesId)
+    if (chapters.isEmpty()) throw IllegalStateException("合集没有章节：$seriesId")
+
+    val dir = Path.of(outputRoot, sourceId, "series", bucketOf(seriesId), seriesId)
+    Files.createDirectories(dir)
+
+    var total = 0L
+    val written = mutableListOf<Path>()
+    val failures = mutableListOf<String>()
+
+    chapters.forEachIndexed { idx, ch ->
+      val result =
+        runCatching {
+          val pages = source.pages(ch.id, seriesId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
+          if (pages.isEmpty()) throw IllegalStateException("章节 ${ch.id} 没有图片")
+          val tmp = Files.createTempDirectory("komga-dl-")
+          try {
+            val files = downloadPages(pages, tmp)
+            val target = dir.resolve("${idx + 1}.cbz")
+            zipInto(files, target)
+            target
+          } finally {
+            tmp.toFile().deleteRecursively()
+          }
+        }
+
+      if (result.isFailure) {
+        val msg = "第 ${idx + 1} 章失败：${result.exceptionOrNull()?.message}"
+        logger.warn(msg)
+        failures.add(msg)
+      } else {
+        val target = result.getOrThrow()
+        total += Files.size(target)
+        written.add(target)
+        register(target)
+        logger.info("系列章节完成 {}/{} -> {}", idx + 1, chapters.size, target)
+      }
+    }
+    return SeriesResult(sourceId, seriesId, chapters.size, total, written.map { it.toString() }, failures)
+  }
+
+  // ── 落盘后自动登记（复用 fork 的内部登记接口）───────────────
+  private fun register(cbz: Path): String? =
+    runCatching {
+      val abs = cbz.toAbsolutePath().normalize()
+      val match =
+        libraryRepository
+          .findAll()
+          .map { Path.of(it.root.toURI()).normalize() to it }
+          .filter { abs.startsWith(it.first) }
+          .maxByOrNull { it.first.toString().length }
+          ?: return@runCatching null
+      val rel = match.first.relativize(abs).toString()
+      val resp =
+        registerBookController.register(
+          org.gotson.komga.interfaces.api.rest.RegisterBookController.RegisterRequest(
+            relativePath = rel,
+            libraryId = match.second.id,
+            trust = false,
+          ),
+        )
+      logger.info("登记 {} -> {}", rel, resp.status)
+      resp.status
+    }.getOrElse {
+      logger.warn("登记失败 {}: {}", cbz.fileName, it.message)
+      null
+    }
+
+  // ── 下载图片（带重试与退避）──────────────────────────────
+  private fun downloadPages(
+    pages: List<String>,
+    tmp: Path,
+  ): List<Path> {
     val client = httpClient()
     val pool = Executors.newFixedThreadPool(concurrency)
     try {
       val futures =
         pages.mapIndexed { i, url ->
-          pool.submit(java.util.concurrent.Callable<Path> {
-            val ext = url.substringBefore('?').substringAfterLast('.').ifBlank { "jpg" }.take(5)
-            val target = tmp.resolve("%04d.%s".format(i + 1, ext))
-            val req =
-              HttpRequest
-                .newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(timeoutSeconds))
-                .header("User-Agent", UA)
-                .header("Referer", "https://www.wnacg.com/")
-                .GET()
-                .build()
-            val resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target))
-            if (resp.statusCode() !in 200..299) throw IllegalStateException("图片 $i 返回 ${resp.statusCode()}: $url")
-            target
-          })
+          pool.submit(
+            Callable<Path> {
+              val ext = url.substringBefore('?').substringAfterLast('.').ifBlank { "jpg" }.take(5)
+              val target = tmp.resolve("%04d.%s".format(i + 1, ext))
+              var lastError: Exception? = null
+              for (attempt in 0 until 4) {
+                // CDN 对单条连接会 TLS 重置、对高频请求回 429：换 img2..5 子域并退避
+                val candidate =
+                  if (attempt == 0) {
+                    url
+                  } else {
+                    url.replaceFirst(Regex("//img[0-9]+\\."), "//img${2 + (attempt % 4)}.")
+                  }
+                try {
+                  val req =
+                    HttpRequest
+                      .newBuilder(URI.create(candidate))
+                      .timeout(Duration.ofSeconds(timeoutSeconds))
+                      .header("User-Agent", UA)
+                      .header("Referer", "https://www.wnacg.com/")
+                      .GET()
+                      .build()
+                  val resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target))
+                  if (resp.statusCode() in 200..299) {
+                    Thread.sleep(150) // 站点限流敏感：成功也留一点间隔
+                    return@Callable target
+                  }
+                  lastError = IllegalStateException("图片 $i 返回 ${resp.statusCode()}")
+                  if (resp.statusCode() == 429) Thread.sleep(2000L * (attempt + 1))
+                  else Thread.sleep(300L)
+                } catch (e: Exception) {
+                  lastError = e
+                  Thread.sleep(300L)
+                }
+              }
+              throw lastError ?: IllegalStateException("图片 $i 下载失败")
+            },
+          )
         }
-      val files: List<Path> = futures.map { it.get(timeoutSeconds + 30, TimeUnit.SECONDS) }
-      val cbz = packCbz(sourceId, comicId, files)
-      val bytes = Files.size(cbz)
-      logger.info("下载完成 source={} comic={} pages={} bytes={} -> {}", sourceId, comicId, files.size, bytes, cbz)
-      return Result(sourceId, comicId, chapterId, files.size, bytes, cbz.toString())
+      return futures.map { it.get(timeoutSeconds + 30, TimeUnit.SECONDS) }
     } finally {
       pool.shutdownNow()
-      tmp.toFile().deleteRecursively()
     }
   }
 
-  private fun packCbz(
+  private fun packOneshot(
     sourceId: String,
     comicId: String,
     files: List<Path>,
   ): Path {
-    val id = comicId.toLongOrNull() ?: throw IllegalArgumentException("comicId 不是数字：$comicId")
-    val bucketStart = ((id - 1) / 50_000) * 50_000 + 1
-    val bucket = "%06d-%06d".format(bucketStart, bucketStart + 49_999)
-    val dir = Path.of(outputRoot, sourceId, "oneshots", bucket)
+    val dir = Path.of(outputRoot, sourceId, "oneshots", bucketOf(comicId))
     Files.createDirectories(dir)
     val target = dir.resolve("$comicId.cbz")
-    val tmp = dir.resolve("$comicId.cbz.part")
+    zipInto(files, target)
+    return target
+  }
 
+  private fun zipInto(
+    files: List<Path>,
+    target: Path,
+  ) {
+    val tmp = target.resolveSibling("${target.fileName}.part")
     ZipOutputStream(Files.newOutputStream(tmp)).use { zos ->
       files.sortedBy { it.fileName.toString() }.forEach { f ->
         val entry = ZipEntry(f.fileName.toString())
@@ -149,7 +245,46 @@ class DownloadExecutor(
       }
     }
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    return target
+  }
+
+  private fun bucketOf(comicId: String): String {
+    val id = comicId.toLongOrNull() ?: throw IllegalArgumentException("comicId 不是数字：$comicId")
+    val start = ((id - 1) / 50_000) * 50_000 + 1
+    return "%06d-%06d".format(start, start + 49_999)
+  }
+
+  private fun normalizeImageUrl(
+    raw: String,
+    imgRoots: List<String>,
+    index: Int,
+  ): String {
+    if (raw.startsWith("//")) {
+      val rest = raw.removePrefix("//")
+      val slash = rest.indexOf('/')
+      if (slash > 0) {
+        val host = rest.substring(0, slash)
+        val path = rest.substring(slash)
+        val roots = imgRoots.ifEmpty { listOf(host.substringAfter('.')) }
+        val root = roots[index % roots.size]
+        val subDomain = listOf("img2", "img3", "img4", "img5")[index % 4]
+        return "https://$subDomain.$root$path"
+      }
+      return "https:$raw"
+    }
+    return raw
+  }
+
+  private fun httpClient(): HttpClient {
+    val builder =
+      HttpClient
+        .newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+    if (proxyUrl.isNotBlank()) {
+      val uri = URI.create(proxyUrl)
+      builder.proxy(ProxySelector.of(InetSocketAddress(uri.host, if (uri.port > 0) uri.port else 80)))
+    }
+    return builder.build()
   }
 
   companion object {

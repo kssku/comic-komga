@@ -62,6 +62,29 @@ def quote_reserved(text: str) -> str:
     return text
 
 
+
+# PG 里不需要「整表重建」：直接删列即可（SQLite 没这能力才重建）
+USER_ROLES_PG = """CREATE TABLE USER_ROLE
+(
+    USER_ID varchar NOT NULL,
+    ROLE    varchar NOT NULL,
+    PRIMARY KEY (USER_ID, ROLE),
+    FOREIGN KEY (USER_ID) REFERENCES "USER" (ID)
+);
+
+insert into USER_ROLE select id, 'ADMIN' from "USER" where role_admin = true;
+insert into USER_ROLE select id, 'KOREADER_SYNC' from "USER" where role_admin = true;
+insert into USER_ROLE select id, 'FILE_DOWNLOAD' from "USER" where role_file_download = true;
+insert into USER_ROLE select id, 'PAGE_STREAMING' from "USER" where role_page_streaming = true;
+insert into USER_ROLE select id, 'KOBO_SYNC' from "USER" where role_kobo_sync = true;
+
+ALTER TABLE "USER"
+    DROP COLUMN ROLE_ADMIN,
+    DROP COLUMN ROLE_FILE_DOWNLOAD,
+    DROP COLUMN ROLE_PAGE_STREAMING,
+    DROP COLUMN ROLE_KOBO_SYNC;
+"""
+
 def translate(sql: str) -> str:
     # SQLite 的 PRAGMA 在 PG 里非法
     lines = [ln for ln in sql.splitlines() if not ln.strip().upper().startswith('PRAGMA')]
@@ -100,6 +123,11 @@ files = sorted(SRC.glob('*.sql'))
 written = 0
 for f in files:
     if f.name in SKIP_FILES:
+        continue
+    if f.name == 'V20250108115503__user_roles.sql':
+        # SQLite 的整表重建 → PG 直接删列
+        (DST / f.name).write_text(USER_ROLES_PG)
+        written += 1
         continue
     (DST / f.name).write_text(translate(f.read_text()))
     written += 1

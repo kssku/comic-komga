@@ -17,9 +17,31 @@ import javax.sql.DataSource
 class DataSourcesConfiguration(
   private val komgaProperties: KomgaProperties,
 ) {
+  private val isPostgres: Boolean = !komgaProperties.database.url.isNullOrBlank()
+
+  init {
+    // Utils 里那些 SQLite 专用的 collate()/UDF 助手要靠这个标记降级
+    org.gotson.komga.infrastructure.jooq.JooqDialect.isPostgres = isPostgres
+  }
+
+  /** P-B 实验：外部 PostgreSQL 的主库连接池 */
+  private fun buildPostgres(poolName: String): HikariDataSource =
+    HikariDataSource(
+      HikariConfig().apply {
+        this.poolName = poolName
+        driverClassName = "org.postgresql.Driver"
+        jdbcUrl = komgaProperties.database.url
+        username = komgaProperties.database.username
+        password = komgaProperties.database.password
+        maximumPoolSize = komgaProperties.database.poolSize ?: komgaProperties.database.maxPoolSize.coerceAtLeast(1)
+      },
+    )
+
   @Bean("sqliteDataSourceRW")
   @Primary
   fun sqliteDataSourceRW(): DataSource =
+    if (isPostgres) buildPostgres("PostgresMainPoolRW")
+    else
     buildDataSource("SqliteMainPoolRW", SqliteUdfDataSource::class.java, komgaProperties.database)
       .apply {
         // force pool size to 1 if the pool is only used for writes
@@ -28,7 +50,8 @@ class DataSourcesConfiguration(
 
   @Bean("sqliteDataSourceRO")
   fun sqliteDataSourceRO(): DataSource =
-    if (komgaProperties.database.shouldSeparateReadFromWrites())
+    if (isPostgres) sqliteDataSourceRW()
+    else if (komgaProperties.database.shouldSeparateReadFromWrites())
       buildDataSource("SqliteMainPoolRO", SqliteUdfDataSource::class.java, komgaProperties.database)
     else
       sqliteDataSourceRW()

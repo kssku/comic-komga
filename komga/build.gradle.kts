@@ -131,6 +131,7 @@ dependencies {
   // Plain JDBC only (no jOOQ codegen); the driver is not needed at SQLite paths.
   implementation("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
   jooqGenerator("org.xerial:sqlite-jdbc:${libs.versions.sqliteJdbc.get()}")
+  jooqGenerator("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
 
   // FIX(fork): upstream gated this processor on the release version ending in ".0.0",
   // which conflated the published version with a build switch. Once this fork set
@@ -280,6 +281,12 @@ springBoot {
   }
 }
 
+// P-B：-PkomgaJooqDb=postgres 时，主库 jOOQ 代码从 PostgreSQL 生成
+val pgCodegen = providers.gradleProperty("komgaJooqDb").orNull == "postgres"
+val pgCodegenUrl = providers.gradleProperty("komgaJooqUrl").orNull ?: "jdbc:postgresql://192.168.31.154:55432/komga_spike"
+val pgCodegenUser = providers.gradleProperty("komgaJooqUser").orNull ?: "comic"
+val pgCodegenPass = providers.gradleProperty("komgaJooqPass").orNull ?: ""
+
 val sqliteUrls =
   mapOf(
     "main" to "jdbc:sqlite:${project.layout.buildDirectory.get()}/generated/flyway/main/database.sqlite",
@@ -350,12 +357,22 @@ jooq {
       jooqConfiguration {
         logging = org.jooq.meta.jaxb.Logging.WARN
         jdbc {
-          driver = "org.sqlite.JDBC"
-          url = sqliteUrls["main"]
+          if (pgCodegen) {
+            driver = "org.postgresql.Driver"
+            url = pgCodegenUrl
+            user = pgCodegenUser
+            password = pgCodegenPass
+          } else {
+            driver = "org.sqlite.JDBC"
+            url = sqliteUrls["main"]
+          }
         }
         generator {
           database {
-            name = "org.jooq.meta.sqlite.SQLiteDatabase"
+            name = if (pgCodegen) "org.jooq.meta.postgres.PostgresDatabase" else "org.jooq.meta.sqlite.SQLiteDatabase"
+            if (pgCodegen) {
+              inputSchema = "public"
+            }
           }
           target {
             packageName = "org.gotson.komga.jooq.main"

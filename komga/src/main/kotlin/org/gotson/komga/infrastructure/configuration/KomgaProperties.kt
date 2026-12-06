@@ -200,7 +200,11 @@ class KomgaProperties {
   }
 
   class Database {
-    @get:NotBlank
+    // P-B 实验：url 非空时改用外部 PostgreSQL（此时 file 不参与）
+    var url: String? = null
+    var username: String? = null
+    var password: String? = null
+
     var file: String = ""
 
     @get:Positive

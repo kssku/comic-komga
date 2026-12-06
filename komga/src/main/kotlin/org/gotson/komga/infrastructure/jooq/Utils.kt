@@ -15,16 +15,31 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-fun Field<String>.noCase() = this.collate("NOCASE")
+/**
+ * 当前主库方言标记。SQLite 分支保留原有的自定义 collation/UDF；
+ * PostgreSQL 分支把这些「SQLite 才有的排序语义」降级成普通字段，
+ * 否则生成的 SQL 里会带 `collate UNICODE1` 之类 PG 不认识的东西。
+ *
+ * P-B（Komga 主库 → PostgreSQL）用：先在 DataSourcesConfiguration 里置位。
+ */
+object JooqDialect {
+  @Volatile
+  var isPostgres: Boolean = false
+}
+
+fun Field<String>.noCase() = if (JooqDialect.isPostgres) this else this.collate("NOCASE")
 
 /**
  * Warning: SQLite doesn't use collations with LIKE
  */
-fun Field<String>.unicode1() = this.collate(SqliteUdfDataSource.COLLATION_UNICODE_1)
+fun Field<String>.unicode1() = if (JooqDialect.isPostgres) this else this.collate(SqliteUdfDataSource.COLLATION_UNICODE_1)
 
-fun Field<String>.unicode3() = this.collate(SqliteUdfDataSource.COLLATION_UNICODE_3)
+fun Field<String>.unicode3() = if (JooqDialect.isPostgres) this else this.collate(SqliteUdfDataSource.COLLATION_UNICODE_3)
 
-fun Field<String>.udfStripAccents() = DSL.function(SqliteUdfDataSource.UDF_STRIP_ACCENTS, String::class.java, this)
+// PG 有 contrib 的 unaccent()，语义最接近；没有扩展时由部署方负责 CREATE EXTENSION
+fun Field<String>.udfStripAccents() =
+  if (JooqDialect.isPostgres) DSL.function("unaccent", String::class.java, this)
+  else DSL.function(SqliteUdfDataSource.UDF_STRIP_ACCENTS, String::class.java, this)
 
 fun Sort.toOrderBy(sorts: Map<String, Field<out Any>>): List<SortField<out Any>> =
   this.mapNotNull {

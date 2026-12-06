@@ -21,7 +21,7 @@ class TempTable private constructor(
   private var created = false
 
   fun create() {
-    dslContext.execute("CREATE TEMPORARY TABLE $name (STRING varchar NOT NULL PRIMARY KEY );")
+    dslContext.execute("CREATE TEMPORARY TABLE $name (string varchar NOT NULL PRIMARY KEY );")
     created = true
   }
 
@@ -35,7 +35,7 @@ class TempTable private constructor(
         dslContext
           .batch(
             dslContext
-              .insertInto(DSL.table(DSL.name(name)), DSL.field(DSL.name("STRING"), String::class.java))
+              .insertInto(DSL.table(DSL.name(name)), DSL.field(DSL.name("string"), String::class.java))
               .values(null as String?)
               .onConflictDoNothing(),
           ).also { step ->
@@ -47,14 +47,16 @@ class TempTable private constructor(
     }
   }
 
-  fun selectTempStrings() = dslContext.select(DSL.field(DSL.name("STRING"), String::class.java)).from(DSL.table(DSL.name(name)))
+  fun selectTempStrings() = dslContext.select(DSL.field(DSL.name("string"), String::class.java)).from(DSL.table(DSL.name(name)))
 
   override fun close() {
     if (created) dslContext.dropTableIfExists(name).execute()
   }
 
   companion object {
-    private fun generateName() = "temp_${TsidCreator.getTsid256()}"
+    // 必须全小写：PG 会把不加引号的标识符折叠成小写，而 jOOQ 对含大写的名字会加引号，
+    // 两边一对不上就报 relation "temp_XXX" does not exist（SQLite 大小写不敏感，所以没暴露）
+    private fun generateName() = "temp_${TsidCreator.getTsid256()}".lowercase()
 
     /**
      * Executes the given [block] using a [TempTable] and then closes it properly.

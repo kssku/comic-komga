@@ -25,36 +25,53 @@ class KomgaJooqConfiguration {
     dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
-  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders)
+  ): DSLContext =
+    createDslContext(
+      dataSource,
+      transactionProvider,
+      executeListenerProviders,
+      if (JooqDialect.isPostgres) SQLDialect.POSTGRES else SQLDialect.SQLITE,
+    )
 
   @Bean("dslContextRO")
   fun mainDslContextRO(
     @Qualifier("sqliteDataSourceRO") dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
-  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders)
+  ): DSLContext =
+    createDslContext(
+      dataSource,
+      transactionProvider,
+      executeListenerProviders,
+      if (JooqDialect.isPostgres) SQLDialect.POSTGRES else SQLDialect.SQLITE,
+    )
 
   @Bean("tasksDslContextRW")
   fun tasksDslContextRW(
     @Qualifier("tasksDataSourceRW") dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
-  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders)
+  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders, SQLDialect.SQLITE)
 
   @Bean("tasksDslContextRO")
   fun tasksDslContextRO(
     @Qualifier("tasksDataSourceRO") dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
-  ): DSLContext = createDslContext(dataSource, transactionProvider, executeListenerProviders)
+  ): DSLContext =
+    // tasks 库始终是 SQLite（独立 datasource），不跟主库方言走
+    createDslContext(dataSource, transactionProvider, executeListenerProviders, SQLDialect.SQLITE)
 
   private fun createDslContext(
     dataSource: DataSource,
     transactionProvider: ObjectProvider<TransactionProvider?>,
     executeListenerProviders: ObjectProvider<ExecuteListenerProvider?>,
+    dialect: SQLDialect,
   ) = DefaultDSLContext(
     DefaultConfiguration().also { configuration ->
-      configuration.set(SQLDialect.SQLITE)
+      // P-B：主库切 PG 时必须换方言，否则参数按 SQLite 规则绑定
+      // （时间戳会被当字符串发送，PG 报 timestamp < character varying）
+      configuration.set(dialect)
       configuration.set(DataSourceConnectionProvider(TransactionAwareDataSourceProxy(dataSource)))
       transactionProvider.ifAvailable { newTransactionProvider: TransactionProvider? -> configuration.set(newTransactionProvider) }
       configuration.set(*executeListenerProviders.orderedStream().toList().toTypedArray())

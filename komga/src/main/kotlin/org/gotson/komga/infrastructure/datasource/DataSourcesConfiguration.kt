@@ -13,6 +13,9 @@ import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteDataSource
 import javax.sql.DataSource
 
+/** PG 主库连接池下限：Flyway 启动期会同时占用多条 */
+private const val POSTGRES_MIN_POOL = 4
+
 @Configuration
 class DataSourcesConfiguration(
   private val komgaProperties: KomgaProperties,
@@ -33,7 +36,10 @@ class DataSourcesConfiguration(
         jdbcUrl = komgaProperties.database.url
         username = komgaProperties.database.username
         password = komgaProperties.database.password
-        maximumPoolSize = komgaProperties.database.poolSize ?: komgaProperties.database.maxPoolSize.coerceAtLeast(1)
+        // Flyway 初始化时需要并发拿连接（迁移 + 元数据），池子至少 3 条；
+        // SQLite 那边 pool=1 是为写串行化，PG 不需要
+        maximumPoolSize =
+          (komgaProperties.database.poolSize ?: komgaProperties.database.maxPoolSize).coerceAtLeast(POSTGRES_MIN_POOL)
       },
     )
 

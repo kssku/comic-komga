@@ -130,6 +130,8 @@ dependencies {
   // FIX(comic-meta): ComicMetaRepository reads an external PostgreSQL metadata DB.
   // Plain JDBC only (no jOOQ codegen); the driver is not needed at SQLite paths.
   implementation("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
+  // Flyway 10+ 把各数据库支持拆成独立模块，PG 要显式引入
+  implementation("org.flywaydb:flyway-database-postgresql")
   jooqGenerator("org.xerial:sqlite-jdbc:${libs.versions.sqliteJdbc.get()}")
   jooqGenerator("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
 

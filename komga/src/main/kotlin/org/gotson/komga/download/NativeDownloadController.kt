@@ -2,6 +2,8 @@ package org.gotson.komga.download
 
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -16,12 +18,24 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/download/native")
 class NativeDownloadController(
   private val sources: DownloadSources,
+  private val executor: DownloadExecutor,
+  @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
+  private val imgRootsRaw: String,
 ) {
   @GetMapping("/sources")
   fun sources(): List<DownloadSourceInfo> =
     sources.sources.map {
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
+
+  /** 执行下载：取图 → CBZ → 落盘（同步；M3 再改成队列） */
+  @PostMapping("/fetch/{sourceId}/{comicId}")
+  fun fetch(
+    @PathVariable sourceId: String,
+    @PathVariable comicId: String,
+    @RequestParam(required = false) chapterId: String?,
+  ): DownloadExecutor.Result =
+    executor.fetch(sourceId, comicId, chapterId, imgRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() })
 
   @GetMapping("/search/{sourceId}")
   fun search(

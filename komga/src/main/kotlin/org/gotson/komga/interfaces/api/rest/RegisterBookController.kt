@@ -176,8 +176,12 @@ class RegisterBookController(
       // 文件名是 1.cbz / 2.cbz，直接拿它去查元数据库永远查不到，界面上就只剩
       // 十六进制目录名。这里用目录名查一次，把标题与标签写到系列上。
       if (comicMetaRepository.isEnabled) {
-        val site = comicMetaRepository.siteForPath(seriesPath)
-        val patch = site?.let { comicMetaRepository.findBookMetadata(it, seriesName) }
+        // CUSTOM FORK (2026-12-07)：PG 版元数据里，多卷作品的 comic_id 是**章节 id**
+        // （`410044/1.cbz` → `157152`），不是目录名。用 archive_file.rel_path 还原，
+        // 目录名查不到就只剩数字标题。
+        val site = comicMetaRepository.siteForPath(filePath)
+        val relPath = comicMetaRepository.relPathFor(filePath)
+        val patch = if (site != null && relPath != null) comicMetaRepository.findBookMetadataForPath(site, relPath) else null
         if (patch != null) {
           seriesMetadataRepository.findByIdOrNull(series.id)?.let { meta ->
             seriesMetadataRepository.update(
@@ -217,9 +221,9 @@ class RegisterBookController(
         // 少了这一步，界面上就只剩十六进制目录名。
         if (comicMetaRepository.isEnabled) {
           val site = comicMetaRepository.siteForPath(book.path)
-          val known =
-            site != null &&
-              comicMetaRepository.findKnownComicIds(site, listOf(book.name)).isNotEmpty()
+          val relPath = comicMetaRepository.relPathFor(book.path)
+          // 书级也用路径判定：多卷的 book.name 是 "1"/"2"，按名字查永远查不到
+          val known = site != null && relPath != null && comicMetaRepository.comicIdForPath(site, relPath) != null
           if (known) taskEmitter.refreshBookMetadata(listOf(book))
         }
       }

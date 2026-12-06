@@ -49,6 +49,9 @@ class ComicMetaRepository(
   @param:Value("\${komga.comic-meta.db-url:}") private val dbUrl: String = "",
   @param:Value("\${komga.comic-meta.db-user:}") private val dbUser: String = "",
   @param:Value("\${komga.comic-meta.db-password:}") private val dbPassword: String = "",
+  // CUSTOM FORK: 三源表搬进 Komga 自己的 PG 后，表放在独立 schema 里（comic_meta.*）。
+  // 留空表示沿用原来的 public schema（外部库模式）。
+  @param:Value("\${komga.comic-meta.db-schema:}") private val dbSchema: String = "",
   // CUSTOM FORK: TABLE NAME PREFIXES of the sources, comma-separated, or "*" for all known.
   // Multi-source is required for a library tree holding wnacg + jm + pica side by side:
   // numeric comic ids overlap heavily between wnacg and jm, so a single prefix silently
@@ -67,6 +70,9 @@ class ComicMetaRepository(
   // comic-meta row still need their embedded ComicInfo.xml.
   @param:Value("\${komga.comic-meta.authoritative:true}") private val authoritative: Boolean = true,
 ) : DisposableBean {
+  /** 表名前缀（schema 限定）；为空时保持 public. */
+  private val schemaPrefix: String = if (dbSchema.isBlank()) "" else "$dbSchema."
+
   /** Whitelisted table prefixes; empty means lookups stay disabled. */
   private val tablePrefixes: Set<String> =
     sourceId
@@ -280,6 +286,50 @@ class ComicMetaRepository(
    * @param site table prefix (jm / pica / wnacg), must be one of the configured sources
    * @param comicId book file name without extension, matching `{site}_volumes.comic_id`
    */
+  /**
+   * CUSTOM FORK: 章节的元数据键不是文件名，而是 archive_file.rel_path。
+   *
+   * 多卷作品：`wnacg/series/400001-450000/410044/1.cbz` 的 comic_id 是**章节 id**（157152），
+   * 拿目录名（410044）或文件名（1）去查都查不到。PG 版的 archive_file 表正好是
+   * (site, comic_id, rel_path) 的映射，用它还原真实 comic_id。
+   *
+   * @param relPath 相对 source-root 的路径，例如 `wnacg/series/.../1.cbz`
+   */
+  /** 相对 source-root 的路径（与 archive_file.rel_path 同口径）。 */
+  fun relPathFor(bookPath: Path): String? {
+    val root = sourceRoot.trim().trimEnd('/')
+    if (root.isEmpty()) return null
+    val full = bookPath.toString()
+    if (!full.startsWith("$root/")) return null
+    return full.substring(root.length + 1)
+  }
+
+  fun comicIdForPath(site: String, relPath: String): String? {
+    if (!retryAllowedNow()) return null
+    val prefix = site.trim().lowercase().takeIf { it in tablePrefixes } ?: return null
+    return try {
+      synchronized(lock) {
+        val conn = connection() ?: return null
+        val sql = "SELECT comic_id FROM ${schemaPrefix}archive_file WHERE site = ? AND rel_path = ? LIMIT 1"
+        conn.prepareStatement(sql).use { st ->
+          st.queryTimeout = QUERY_TIMEOUT_SECONDS
+          st.setString(1, prefix)
+          st.setString(2, relPath)
+          st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+        }
+      }
+    } catch (e: Exception) {
+      logger.debug(e) { "comic_meta archive_file lookup failed for $relPath" }
+      null
+    }
+  }
+
+  /** 按书路径查标题/标签：先 archive_file 还原 comic_id，再查 volumes/works/tags。 */
+  fun findBookMetadataForPath(site: String, relPath: String): BookMetadataPatch? {
+    val comicId = comicIdForPath(site, relPath) ?: return null
+    return findBookMetadata(site, comicId)
+  }
+
   fun findBookMetadata(site: String, comicId: String): BookMetadataPatch? {
     if (!retryAllowedNow()) return null
     val prefix = site.trim().lowercase().takeIf { it in tablePrefixes } ?: return null
@@ -338,7 +388,7 @@ class ComicMetaRepository(
         val known = LinkedHashSet<String>()
         comicIds.chunked(500).forEach { chunk ->
           val placeholders = chunk.joinToString(",") { "?" }
-          conn.prepareStatement("SELECT comic_id FROM ${prefix}_volumes WHERE comic_id IN (${placeholders})").use { st ->
+          conn.prepareStatement("SELECT comic_id FROM ${schemaPrefix}${prefix}_volumes WHERE comic_id IN (${placeholders})").use { st ->
             st.queryTimeout = QUERY_TIMEOUT_SECONDS
             chunk.forEachIndexed { index, id -> st.setString(index + 1, id) }
             st.executeQuery().use { rs ->
@@ -382,10 +432,10 @@ class ComicMetaRepository(
                    COALESCE(NULLIF(v.title, ''), w.title) AS title,
                    string_agg(t.name, chr(31)) AS tags,
                    NULLIF(btrim(COALESCE(v.description, '')), '') AS summary
-              FROM ${prefix}_volumes v
-              LEFT JOIN ${prefix}_works w ON w.work_id = v.work_id
-              LEFT JOIN ${prefix}_work_tags wt ON wt.work_id = v.work_id
-              LEFT JOIN ${prefix}_tags t ON t.id = wt.tag_id
+              FROM ${schemaPrefix}${prefix}_volumes v
+              LEFT JOIN ${schemaPrefix}${prefix}_works w ON w.work_id = v.work_id
+              LEFT JOIN ${schemaPrefix}${prefix}_work_tags wt ON wt.work_id = v.work_id
+              LEFT JOIN ${schemaPrefix}${prefix}_tags t ON t.id = wt.tag_id
              WHERE v.comic_id IN ($placeholders)
              GROUP BY v.comic_id, COALESCE(NULLIF(v.title, ''), w.title), v.description
             """.trimIndent()
@@ -437,8 +487,8 @@ class ComicMetaRepository(
       """
       SELECT COALESCE(NULLIF(v.title, ''), w.title) AS title,
              NULLIF(btrim(COALESCE(v.description, '')), '') AS summary
-        FROM ${prefix}_volumes v
-        LEFT JOIN ${prefix}_works w ON w.work_id = v.work_id
+        FROM ${schemaPrefix}${prefix}_volumes v
+        LEFT JOIN ${schemaPrefix}${prefix}_works w ON w.work_id = v.work_id
        WHERE v.comic_id = ?
        LIMIT 1
       """.trimIndent()
@@ -484,9 +534,9 @@ class ComicMetaRepository(
     val sql =
       """
       SELECT t.name
-        FROM ${prefix}_volumes v
-        JOIN ${prefix}_work_tags wt ON wt.work_id = v.work_id
-        JOIN ${prefix}_tags t ON t.id = wt.tag_id
+        FROM ${schemaPrefix}${prefix}_volumes v
+        JOIN ${schemaPrefix}${prefix}_work_tags wt ON wt.work_id = v.work_id
+        JOIN ${schemaPrefix}${prefix}_tags t ON t.id = wt.tag_id
        WHERE v.comic_id = ?
       """.trimIndent()
     val result = LinkedHashSet<String>()

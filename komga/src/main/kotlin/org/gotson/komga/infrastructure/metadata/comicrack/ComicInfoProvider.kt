@@ -64,9 +64,17 @@ class ComicInfoProvider(
     // 拿 "1" 去查 {site}_volumes 会命中一个毫不相干的作品，把别人的标题贴上来，
     // 而且 fromMeta != null 会提前返回，连正确嵌入的 ComicInfo 也读不到。
     // 这正是「多卷被当成单行本」事故的另一半根因。
+    // CUSTOM FORK (2026-12-07)：PG 版元数据的 comic_id 是**章节 id**，靠 archive_file.rel_path
+    // 映射（`wnacg/series/.../410044/1.cbz` → 157152）。文件名/父目录名只作为老库的兜底。
+    val relPath = comicMetaRepository.relPathFor(book.book.path)
+    val comicIdFromPath = if (site != null && relPath != null) comicMetaRepository.comicIdForPath(site, relPath) else null
     val comicId = if (book.book.oneshot) book.book.name else (book.book.path.parent?.fileName?.toString() ?: book.book.name)
     val fromMeta =
-      if (site != null) comicMetaRepository.findBookMetadata(site, comicId) else comicMetaRepository.findBookMetadata(comicId)
+      when {
+        site != null && comicIdFromPath != null -> comicMetaRepository.findBookMetadata(site, comicIdFromPath)
+        site != null -> comicMetaRepository.findBookMetadata(site, comicId)
+        else -> comicMetaRepository.findBookMetadata(comicId)
+      }
     fromMeta?.let { return it }
 
     // CUSTOM FORK: the comic-meta database owns this book (path under its root, known source) but
@@ -183,11 +191,15 @@ class ComicInfoProvider(
       if (book.book.oneshot) book.book.name
       else book.book.path.parent?.fileName?.toString() ?: book.book.name
     val seriesSite = comicMetaRepository.siteForPath(book.book.path)
+    // 同上：优先按 rel_path 还原真实 comic_id
+    val seriesRelPath = comicMetaRepository.relPathFor(book.book.path)
+    val seriesComicIdFromPath =
+      if (seriesSite != null && seriesRelPath != null) comicMetaRepository.comicIdForPath(seriesSite, seriesRelPath) else null
     val seriesMeta =
-      if (seriesSite != null) {
-        comicMetaRepository.findBookMetadata(seriesSite, seriesComicId)
-      } else {
-        comicMetaRepository.findBookMetadata(seriesComicId)
+      when {
+        seriesSite != null && seriesComicIdFromPath != null -> comicMetaRepository.findBookMetadata(seriesSite, seriesComicIdFromPath)
+        seriesSite != null -> comicMetaRepository.findBookMetadata(seriesSite, seriesComicId)
+        else -> comicMetaRepository.findBookMetadata(seriesComicId)
       }
     seriesMeta?.title?.let { title ->
       return SeriesMetadataPatch(

@@ -19,8 +19,30 @@ class WnacgSource(
   override fun search(
     keyword: String,
     page: Int,
-  ): Map<String, Any?> =
-    throw UnsupportedOperationException("wnacg 搜索仍是 HTML 页，M2 再移植；当前请用 mangrab 的搜索接口")
+  ): Map<String, Any?> {
+    val data = client.search(keyword, page)
+    val list = data.path("list")
+    val docs =
+      list.mapNotNull { n ->
+        val id = n.path("id").asText()
+        if (id.isBlank()) return@mapNotNull null
+        mapOf(
+          "id" to id,
+          "name" to n.path("title").asText(""),
+          "image" to ("https:" + n.path("cover").asText("")).replace("https:https:", "https:"),
+          "pages" to n.path("pages").asInt(0),
+          "category" to n.path("category").asText(""),
+          "time" to n.path("time").asText(""),
+          "isSeries" to (n.path("is_series").asInt(0) == 1),
+        )
+      }
+    return mapOf(
+      "searchQuery" to data.path("q").asText(keyword),
+      "total" to data.path("count").asLong(0),
+      "page" to data.path("page").asInt(page),
+      "docs" to docs,
+    )
+  }
 
   override fun detail(comicId: String): Map<String, Any?> = WnacgJson.toMap(withCode(client.detail(comicId)))
 

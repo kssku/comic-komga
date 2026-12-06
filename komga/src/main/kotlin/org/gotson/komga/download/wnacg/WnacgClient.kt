@@ -78,4 +78,13 @@ class WnacgClient(
     else json("act=pages&aid=$comicId&sid=$chapterId")
 
   fun chapters(seriesId: String): JsonNode = json("act=chapters&sid=$seriesId")
+
+  /** 搜索：`act=search&kw=<urlencode>&page=N`（参数名是 kw，不是 keyword） */
+  fun search(
+    keyword: String,
+    page: Int,
+  ): JsonNode {
+    val kw = java.net.URLEncoder.encode(keyword, Charsets.UTF_8)
+    return json("act=search&kw=$kw&page=$page")
+  }
 }

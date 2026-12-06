@@ -23,6 +23,16 @@ class NativeDownloadController(
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
 
+  @GetMapping("/search/{sourceId}")
+  fun search(
+    @PathVariable sourceId: String,
+    @RequestParam keyword: String,
+    @RequestParam(defaultValue = "1") page: Int,
+  ): Map<String, Any?> {
+    val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
+    return source.search(keyword, page)
+  }
+
   @GetMapping("/detail/{sourceId}/{comicId}")
   fun detail(
     @PathVariable sourceId: String,

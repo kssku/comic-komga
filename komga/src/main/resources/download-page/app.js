@@ -14,10 +14,22 @@ function toast(text) {
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { credentials: 'same-origin', ...opts });
+  // 未登录时 Spring Security 会把请求 302 到 /login，fetch 跟随后拿到的是 HTML
+  if (res.redirected && res.url.indexOf('/login') >= 0) {
+    const e = new Error('需要登录 Komga');
+    e.unauthorized = true;
+    throw e;
+  }
   const text = await res.text();
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (res.status === 401) {
+    const e = new Error('需要登录 Komga');
+    e.unauthorized = true;
+    throw e;
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (ct.indexOf('text/html') >= 0) {
     const e = new Error('需要登录 Komga');
     e.unauthorized = true;
     throw e;

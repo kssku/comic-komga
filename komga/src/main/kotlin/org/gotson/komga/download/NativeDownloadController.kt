@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController
 class NativeDownloadController(
   private val sources: DownloadSources,
   private val executor: DownloadExecutor,
+  private val queue: DownloadQueue,
   @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
   private val imgRootsRaw: String,
 ) {
@@ -27,6 +28,30 @@ class NativeDownloadController(
     sources.sources.map {
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
+
+  /** 入队：单行本（异步） */
+  @PostMapping("/queue/{sourceId}/{comicId}")
+  fun enqueue(
+    @PathVariable sourceId: String,
+    @PathVariable comicId: String,
+    @RequestParam(required = false) chapterId: String?,
+  ): DownloadQueue.Job = queue.submit("oneshot", sourceId, comicId, chapterId)
+
+  /** 入队：系列本（异步） */
+  @PostMapping("/queue-series/{sourceId}/{seriesId}")
+  fun enqueueSeries(
+    @PathVariable sourceId: String,
+    @PathVariable seriesId: String,
+  ): DownloadQueue.Job = queue.submit("series", sourceId, seriesId)
+
+  /** 队列状态（前端轮询） */
+  @GetMapping("/queue")
+  fun queue(): List<DownloadQueue.Job> = queue.list()
+
+  @PostMapping("/queue/{jobId}/cancel")
+  fun cancel(
+    @PathVariable jobId: String,
+  ): Map<String, Any> = mapOf("cancelled" to queue.cancel(jobId))
 
   /** 系列本：逐章下载 → {site}/series/{bucket}/{id}/{order}.cbz，并自动登记 */
   @PostMapping("/fetch-series/{sourceId}/{seriesId}")

@@ -78,7 +78,7 @@ class DownloadExecutor(
 
     val tmp = Files.createTempDirectory("komga-dl-")
     try {
-      val files = downloadPages(pages, tmp)
+      val files = downloadPages(pages, imgRoots, tmp)
       val cbz = packOneshot(sourceId, comicId, files)
       val registered = register(cbz)
       logger.info("下载完成 source={} comic={} pages={} bytes={} -> {} ({})", sourceId, comicId, files.size, Files.size(cbz), cbz, registered)
@@ -112,7 +112,7 @@ class DownloadExecutor(
           if (pages.isEmpty()) throw IllegalStateException("章节 ${ch.id} 没有图片")
           val tmp = Files.createTempDirectory("komga-dl-")
           try {
-            val files = downloadPages(pages, tmp)
+            val files = downloadPages(pages, imgRoots, tmp)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             target
@@ -166,6 +166,7 @@ class DownloadExecutor(
   // ── 下载图片（带重试与退避）──────────────────────────────
   private fun downloadPages(
     pages: List<String>,
+    imgRoots: List<String>,
     tmp: Path,
   ): List<Path> {
     val client = httpClient()
@@ -178,13 +179,13 @@ class DownloadExecutor(
               val ext = url.substringBefore('?').substringAfterLast('.').ifBlank { "jpg" }.take(5)
               val target = tmp.resolve("%04d.%s".format(i + 1, ext))
               var lastError: Exception? = null
-              for (attempt in 0 until 4) {
-                // CDN 对单条连接会 TLS 重置、对高频请求回 429：换 img2..5 子域并退避
+              for (attempt in 0 until 8) {
+                // CDN 会 TLS 重置 / 429：根域与子域一起轮换（单换子域不够）
                 val candidate =
                   if (attempt == 0) {
                     url
                   } else {
-                    url.replaceFirst(Regex("//img[0-9]+\\."), "//img${2 + (attempt % 4)}.")
+                    rotateHost(url, imgRoots, attempt)
                   }
                 try {
                   val req =
@@ -217,6 +218,23 @@ class DownloadExecutor(
       pool.shutdownNow()
     }
   }
+
+  /** 把 `https://imgN.{root}/path?q` 换成另一组 root/子域（保持路径与签名不变） */
+  private fun rotateHost(
+    url: String,
+    imgRoots: List<String>,
+    attempt: Int,
+  ): String =
+    runCatching {
+      val uri = URI.create(url)
+      val host = uri.host ?: return@runCatching url
+      val root = host.substringAfter('.', "")
+      val roots = imgRoots.ifEmpty { listOf(root) }
+      val newRoot = roots[attempt % roots.size]
+      val newSub = listOf("img2", "img3", "img4", "img5")[attempt % 4]
+      val query = uri.rawQuery?.let { "?$it" } ?: ""
+      "https://$newSub.$newRoot${uri.rawPath}$query"
+    }.getOrDefault(url)
 
   private fun packOneshot(
     sourceId: String,

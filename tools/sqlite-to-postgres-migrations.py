@@ -30,6 +30,8 @@ def unquote_identifiers(text: str) -> str:
     # 让 PG 折成小写（jOOQ 生成代码会按实际 schema 适配）。
     def repl(m):
         ident = m.group(1)
+        if ident == 'C':
+            return '"C"'  # COLLATE "C" 必须保留引号
         return f'"{ident}"' if ident in RESERVED else ident.lower()
 
     return re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)"', repl, text)
@@ -50,8 +52,13 @@ def rewrite_rowid_delete(text: str) -> str:
 
 def quote_reserved(text: str) -> str:
     for word in RESERVED:
-        text = re.sub(rf'(?<!["A-Za-z_]){word}(?![A-Za-z_"])', f'"{word}"', text)
-    text = text.replace('CURRENT_"USER"', 'CURRENT_USER')
+        # 大小写不敏感（SQLite 里 user/USER 是同一张表），但绕开 current_user
+        text = re.sub(
+            rf'(?<!current_)(?<!["A-Za-z_]){word}(?![A-Za-z_"])',
+            f'"{word}"',
+            text,
+            flags=re.I,
+        )
     return text
 
 
@@ -70,8 +77,21 @@ def translate(sql: str) -> str:
         text = text.replace(k, v)
     text = rewrite_rowid_delete(text)
     # boolean 列的比较：SQLite 写 =1，PG 要 =true
-    text = re.sub(r'\b(COMPLETED|SELECTED)\b\s*=\s*1\b', r'\1 = true', text)
-    text = re.sub(r'\b(COMPLETED|SELECTED)\b\s*=\s*0\b', r'\1 = false', text)
+    # 所有 ROLE_* 都是 boolean 列（SQLite 里写 =1）
+    text = re.sub(r'\b(ROLE_[A-Z_]+)\b\s*=\s*1\b', r'\1 = true', text)
+    text = re.sub(r'\b(ROLE_[A-Z_]+)\b\s*=\s*0\b', r'\1 = false', text)
+    text = re.sub(r'\b(COMPLETED|SELECTED|ADMIN|ADULT)\b\s*=\s*1\b', r'\1 = true', text)
+    text = re.sub(r'\b(COMPLETED|SELECTED|ADMIN|ADULT)\b\s*=\s*0\b', r'\1 = false', text)
+    # SQLite 允许双引号当字符串字面量（"SIDECAR" 是值，不是列名）
+    text = re.sub(r'"SIDECAR"', "'SIDECAR'", text)
+    # SQLite 的 main. 前缀在 PG 里没有对应 schema
+    text = re.sub(r'\bmain\.', '', text)
+    # SQLite 的 randomblob(n) → PG 的 decode(md5(random()::text), 'hex')
+    # SQLite hex(randomblob(n)) 生成 32 位十六进制文本；PG 用 md5(random()::text)
+    text = re.sub(r'hex\(\s*randomblob\([^)]*\)\s*\)', 'md5(random()::text)', text, flags=re.I)
+    text = re.sub(r'randomblob\([^)]*\)', 'md5(random()::text)', text, flags=re.I)
+    # INSERT ... SELECT <col>, "UPPER_STRING" ：SQLite 把双引号当字符串字面量
+    text = re.sub(r'(select\s+[^,\n]+,\s*)"([A-Z][A-Z0-9_]+)"', lambda m: f"{m.group(1)}'{m.group(2)}'", text, flags=re.I)
     text = unquote_identifiers(text)
     return quote_reserved(text)
 

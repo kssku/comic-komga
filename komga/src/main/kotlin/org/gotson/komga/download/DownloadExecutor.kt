@@ -35,6 +35,7 @@ class DownloadExecutor(
   private val sources: DownloadSources,
   private val libraryRepository: org.gotson.komga.domain.persistence.LibraryRepository,
   private val registerBookController: org.gotson.komga.interfaces.api.rest.RegisterBookController,
+  private val mediaRepository: org.gotson.komga.domain.persistence.MediaRepository,
 
   @param:Value("\${komga.download.output-root:/content}")
   private val outputRoot: String,
@@ -84,7 +85,7 @@ class DownloadExecutor(
       val files = downloadPages(pages, imgRoots, tmp)
       val cbz = packOneshot(sourceId, comicId, files)
       writeCoverMirror(cbz, files)
-      val registered = register(cbz)
+      val registered = register(cbz, files.size)
       logger.info("下载完成 source={} comic={} pages={} bytes={} -> {} ({})", sourceId, comicId, files.size, Files.size(cbz), cbz, registered)
       return Result(sourceId, comicId, chapterId, files.size, Files.size(cbz), cbz.toString(), registered)
     } finally {
@@ -120,6 +121,7 @@ class DownloadExecutor(
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
+            register(target, files.size)
             target
           } finally {
             tmp.toFile().deleteRecursively()
@@ -134,7 +136,6 @@ class DownloadExecutor(
         val target = result.getOrThrow()
         total += Files.size(target)
         written.add(target)
-        register(target)
         logger.info("系列章节完成 {}/{} -> {}", idx + 1, chapters.size, target)
       }
     }
@@ -142,7 +143,10 @@ class DownloadExecutor(
   }
 
   // ── 落盘后自动登记（复用 fork 的内部登记接口）───────────────
-  private fun register(cbz: Path): String? =
+  private fun register(
+    cbz: Path,
+    pageCount: Int,
+  ): String? =
     runCatching {
       val abs = cbz.toAbsolutePath().normalize()
       val match =
@@ -162,10 +166,23 @@ class DownloadExecutor(
           ),
         )
       logger.info("登记 {} -> {}", rel, resp.status)
+      resp.bookId?.let { id ->
+        runCatching {
+          mediaRepository.findByIdOrNull(id)?.let { media ->
+            val updated =
+              media.copy(
+                pageCount = pageCount,
+                mediaType = media.mediaType ?: "application/vnd.comicbook+zip",
+              )
+            mediaRepository.update(updated)
+          }
+        }.onFailure { logger.debug("页数写入失败 {}: {}", id, it.message) }
+      }
       // 登记只是建记录：media.status=UNKNOWN 时连封面任务都会抛 MediaNotReadyException。
       // 正确顺序是「先分析（读归档、定页数/状态）→ 再出封面」。
-      // 不在这里做「分析」：本 fork 的设计是扫描零 I/O、阅读时才分析。
-      // 封面由下面的 writeCoverMirror 直接写进本地镜像，浏览时零流量。
+      // 不做「分析」：本 fork 的设计是扫描零 I/O、阅读时才分析。
+      // 但下载时页数是已知的（文件数），直接写 MEDIA.PAGE_COUNT，零 I/O 就有页数；
+      // 真正的尺寸/类型分析仍留给首次打开时的按需分析。
       resp.status
     }.getOrElse {
       logger.warn("登记失败 {}: {}", cbz.fileName, it.message)

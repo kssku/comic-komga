@@ -20,6 +20,8 @@ class NativeDownloadController(
   private val sources: DownloadSources,
   private val executor: DownloadExecutor,
   private val queue: DownloadQueue,
+  private val taskEmitter: org.gotson.komga.application.tasks.TaskEmitter,
+  private val bookRepository: org.gotson.komga.domain.persistence.BookRepository,
   @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
   private val imgRootsRaw: String,
 ) {
@@ -28,6 +30,19 @@ class NativeDownloadController(
     sources.sources.map {
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
+
+  /** 生成封面（用于补历史新书的封面；异步任务） */
+  @PostMapping("/thumbnail/{bookId}")
+  fun thumbnail(
+    @PathVariable bookId: String,
+  ): Map<String, Any> {
+    // media.status=UNKNOWN 时直接出封面会抛 MediaNotReadyException：先分析再出图
+    bookRepository.findByIdOrNull(bookId)?.let { book ->
+      taskEmitter.analyzeBook(book, force = true)
+      taskEmitter.generateBookThumbnail(listOf(bookId))
+    }
+    return mapOf("queued" to true, "bookId" to bookId)
+  }
 
   /** 入队：单行本（异步） */
   @PostMapping("/queue/{sourceId}/{comicId}")

@@ -35,8 +35,11 @@ class DownloadExecutor(
   private val sources: DownloadSources,
   private val libraryRepository: org.gotson.komga.domain.persistence.LibraryRepository,
   private val registerBookController: org.gotson.komga.interfaces.api.rest.RegisterBookController,
+
   @param:Value("\${komga.download.output-root:/content}")
   private val outputRoot: String,
+  @param:Value("\${komga.download.covers-root:/covers}")
+  private val coversRoot: String,
   @param:Value("\${komga.download.proxy:}")
   private val proxyUrl: String,
   @param:Value("\${komga.download.concurrency:2}")
@@ -80,6 +83,7 @@ class DownloadExecutor(
     try {
       val files = downloadPages(pages, imgRoots, tmp)
       val cbz = packOneshot(sourceId, comicId, files)
+      writeCoverMirror(cbz, files)
       val registered = register(cbz)
       logger.info("下载完成 source={} comic={} pages={} bytes={} -> {} ({})", sourceId, comicId, files.size, Files.size(cbz), cbz, registered)
       return Result(sourceId, comicId, chapterId, files.size, Files.size(cbz), cbz.toString(), registered)
@@ -115,6 +119,7 @@ class DownloadExecutor(
             val files = downloadPages(pages, imgRoots, tmp)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
+            writeCoverMirror(target, files)
             target
           } finally {
             tmp.toFile().deleteRecursively()
@@ -157,6 +162,10 @@ class DownloadExecutor(
           ),
         )
       logger.info("登记 {} -> {}", rel, resp.status)
+      // 登记只是建记录：media.status=UNKNOWN 时连封面任务都会抛 MediaNotReadyException。
+      // 正确顺序是「先分析（读归档、定页数/状态）→ 再出封面」。
+      // 不在这里做「分析」：本 fork 的设计是扫描零 I/O、阅读时才分析。
+      // 封面由下面的 writeCoverMirror 直接写进本地镜像，浏览时零流量。
       resp.status
     }.getOrElse {
       logger.warn("登记失败 {}: {}", cbz.fileName, it.message)
@@ -262,6 +271,32 @@ class DownloadExecutor(
         zos.closeEntry()
       }
     }
+    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+  }
+
+  /**
+   * 把首图写进封面镜像：{coversRoot}/{sha256(相对路径)[:16] 前2位}/{key}.{ext}
+   * 与 LocalArtworkProvider 的 findMirroredBookThumbnailByPath 一致（零 I/O 浏览）。
+   */
+  private fun writeCoverMirror(
+    cbz: Path,
+    files: List<Path>,
+  ) {
+    val first = files.sortedBy { it.fileName.toString() }.firstOrNull() ?: return
+    val ext = first.fileName.toString().substringAfterLast('.', "jpg").lowercase()
+    if (ext !in setOf("jpg", "jpeg", "png", "webp")) return
+    val base = Path.of(outputRoot).toAbsolutePath().normalize()
+    val abs = cbz.toAbsolutePath().normalize()
+    if (!abs.startsWith(base)) return
+    val relative = base.relativize(abs).toString()
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(relative.toByteArray(Charsets.UTF_8))
+    val hex = digest.joinToString("") { "%02x".format(it) }
+    val key = hex.take(16)
+    val dir = Path.of(coversRoot, key.substring(0, 2))
+    Files.createDirectories(dir)
+    val target = dir.resolve("$key.$ext")
+    val tmp = dir.resolve("$key.$ext.part")
+    Files.copy(first, tmp, StandardCopyOption.REPLACE_EXISTING)
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
   }
 

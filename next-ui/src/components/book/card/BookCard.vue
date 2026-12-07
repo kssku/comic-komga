@@ -159,7 +159,16 @@ const titleAndLines = computed<{ title: ItemCardTitle; lines: ItemCardLine[] }>(
       lines: [footer.value],
     }
   } else {
-    const numberedTitle = `${book.value.metadata.number} - ${book.value.metadata.title}`
+    // CUSTOM FORK: 书架里章节书的 title 常等于 number（我们入库时按序号写），
+    // 直接拼会显示成「4 - 4」。有真标题才拼接，否则只显示序号。
+    const number = (book.value.metadata.number ?? '').trim()
+    const bookTitle = (book.value.metadata.title ?? '').trim()
+    const numberedTitle =
+      !bookTitle || bookTitle === number
+        ? number
+        : number
+          ? `${number} - ${bookTitle}`
+          : bookTitle
     if (props.showSeries)
       return {
         title: {

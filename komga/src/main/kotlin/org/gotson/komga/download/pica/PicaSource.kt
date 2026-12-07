@@ -58,6 +58,11 @@ class PicaSource(
       "description" to comic.path("description").asText(""),
       "author" to comic.path("author").asText(""),
       "tags" to (comic.path("tags").map { it.asText() } + comic.path("categories").map { it.asText() }),
+      "categories" to comic.path("categories").map { it.asText() },
+      "chineseTeam" to comic.path("chineseTeam").asText(""),
+      "finished" to comic.path("finished").asBoolean(false),
+      "createdAt" to comic.path("createdAt").asText(""),
+      "pubDate" to comic.path("created_at").asText("").take(10),
       "pages" to comic.path("pagesCount").asInt(0),
       // 归档按年份分桶（pica/{oneshots|series}/{year}/…）
       "year" to comic.path("created_at").asText("").take(4).takeIf { it.toIntOrNull() != null },

@@ -175,7 +175,13 @@ class JmClient(
       .digest(s.toByteArray(Charsets.UTF_8))
       .joinToString("") { "%02x".format(it) }
 
-  private fun httpClient(): HttpClient {
+  // CUSTOM FORK: 客户端复用。原来每个请求都 new 一个，经代理时每次都重新
+  // TCP CONNECT + TLS 握手（实测 pica detail 单次 6-9s，直连 API 只要 0.66s）。
+  private val cachedClient: HttpClient by lazy { buildClient() }
+
+  private fun httpClient(): HttpClient = cachedClient
+
+  private fun buildClient(): HttpClient {
     val builder =
       HttpClient
         .newBuilder()

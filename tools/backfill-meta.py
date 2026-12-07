@@ -105,15 +105,35 @@ def parse_date(site: str, d: dict):
     return None
 
 
+TEAM_RE = re.compile(r"(汉化|漢化|翻译|翻譯|扫图|掃圖|修图|修圖|嵌字)")
+
+
+def teams_for(site: str, d: dict) -> list:
+    """汉化组：pica 有专门字段；wnacg 只能从标题括号/tags 里认（含「汉化/漢化/翻譯」的词）。"""
+    if site == "pica":
+        team = (d.get("chineseTeam") or "").strip()
+        if team and team not in ("未知", "無", "无", "暂无", "None", "null", "-"):
+            return [team]
+        return []
+    if site == "wnacg":
+        out = []
+        for m in re.finditer(r"[\[【]([^\]】]+)[\]】]", d.get("title") or ""):
+            inner = m.group(1).strip()
+            if TEAM_RE.search(inner) and len(inner) <= 30:
+                out.append(inner)
+        for t in d.get("tags") or []:
+            if isinstance(t, str) and TEAM_RE.search(t) and len(t) <= 30 and t not in out:
+                out.append(t)
+        return out[:2]
+    return []
+
+
 def authors_for(site: str, d: dict) -> list:
     if site == "pica":
         names = []
         a = (d.get("author") or "").strip()
         if a and a not in ("未知", "無", "无", "暂无", "None", "null", "-"):
             names.append(("author", a))
-        team = (d.get("chineseTeam") or "").strip()
-        if team and team not in ("未知", "無", "无", "暂无", "None", "null", "-"):
-            names.append(("team", team))
         return names
     if site == "jm":
         raw = d.get("author") or ""
@@ -168,15 +188,18 @@ for row in claimed:
         fail += 1
         continue
 
-    authors = authors_for(site, d)
+    real_authors = authors_for(site, d)
+    teams = teams_for(site, d)
+    # comic_meta.work.author 只放真实作者；汉化组只写进 Komga 的作者行（角色区分）
+    authors = real_authors + [("汉化组", t) for t in teams]
     pub = parse_date(site, d)
     st = status_for(site, d)
     summary = (d.get("description") or "").strip() if site == "jm" else ""
 
     stmts = []
     work_sets = []
-    if authors:
-        work_sets.append(f"author='{esc(', '.join(n for _, n in authors))}'")
+    if real_authors:
+        work_sets.append(f"author='{esc(', '.join(n for _, n in real_authors))}'")
     if pub:
         work_sets.append(f"pub_date='{pub}'")
     if st:

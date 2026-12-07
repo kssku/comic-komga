@@ -94,6 +94,13 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/download': RouteRecordInfo<
+      '/download',
+      '/download',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/error': RouteRecordInfo<
       '/error',
       '/error',
@@ -372,6 +379,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | 'id'
+    }
+    'src/pages/download.vue': {
+      routes:
+        | '/download'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/error.vue': {
       routes:

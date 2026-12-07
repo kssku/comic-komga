@@ -67,6 +67,9 @@ class JmSource(
       "tags" to data.path("tags").map { it.asText() },
       "seriesId" to data.path("series_id").asText(""),
       "pages" to data.path("total_photos").asInt(0),
+      "adddt" to data.path("adddt").asText(""),
+      "addtime" to data.path("addtime").asText(""),
+      "total_views" to data.path("total_views").asText(""),
     )
   }
 

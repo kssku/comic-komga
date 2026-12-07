@@ -466,7 +466,19 @@ class BookController(
         mediaRepository.findById(book.id)
       }
       when (media.status) {
-        Media.Status.UNKNOWN -> throw ResponseStatusException(HttpStatus.NOT_FOUND, "Book has not been analyzed yet")
+        // CUSTOM FORK: 区分「文件丢了」和「还没分析」。文件丢失是数据问题，
+        // 报 "has not been analyzed yet" 会让人以为等一会就好。
+        Media.Status.UNKNOWN -> {
+          val fileMissing =
+            runCatching {
+              // book.url 是 java.net.URL
+              !java.nio.file.Files.exists(java.nio.file.Paths.get(book.url.toURI()))
+            }.getOrDefault(false)
+          throw ResponseStatusException(
+            HttpStatus.NOT_FOUND,
+            if (fileMissing) "Book file is missing from library storage" else "Book has not been analyzed yet",
+          )
+        }
         Media.Status.OUTDATED -> throw ResponseStatusException(
           HttpStatus.NOT_FOUND,
           "Book is outdated and must be re-analyzed",

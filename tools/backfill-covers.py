@@ -47,8 +47,9 @@ site_filter = f"and a.site = '{SITE}'" if SITE else ""
 EXTRA = os.environ.get("BACKFILL_FILTER", "")
 extra_filter = f"and {EXTRA}" if EXTRA else ""
 rows = psql(
-    "select a.site||chr(9)||a.rel_path||chr(9)||coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) "
+    "select a.site||chr(9)||a.rel_path||chr(9)||coalesce(nullif(a.volume_id,''), nullif(a.work_id,''))||chr(9)||coalesce(w.cover,'') "
     "  from comic_meta.archive_file a "
+    "  left join comic_meta.work w on w.site = a.site and w.work_id = a.work_id "
     "  left join cover_keys c on c.k = left(encode(digest(a.rel_path,'sha256'),'hex'),16) "
     f" where c.k is null and a.site in ('wnacg','jm','pica') {site_filter} "
     "and coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) is not null "
@@ -59,12 +60,71 @@ print(f"待补封面：{len(rows)}", flush=True)
 
 ok = fail = 0
 done_keys = []
+def pica_cover_url(raw):
+    """pica 的 cover 是 JSON：{"path":"tobeimg/…/<rs:fill:…>/<base64>.jpg"}。
+
+    path 尾段的 base64 里就是**真实图片 URL**（实测解出来走代理 200），
+    优先解它；解不出再退化到 storage 域名拼 /static/。
+    """
+    import base64 as _b64
+    try:
+        obj = json.loads(raw)
+        path = obj.get("path") or ""
+    except Exception:
+        return None
+    if not path:
+        return None
+
+    m = re.search(r"/([A-Za-z0-9_-]{20,})\.jpg$", path)
+    if m:
+        tok = m.group(1)
+        try:
+            decoded = _b64.urlsafe_b64decode(tok + "=" * (-len(tok) % 4)).decode()
+            if decoded.startswith("http"):
+                return decoded
+        except Exception:
+            pass
+
+    for host in ("storage1.picacomic.com", "storage-b.picacomic.com"):
+        return f"https://{host}/static/{path}"
+    return None
+
+
+def absolute(u):
+    """补全协议：存量里存在 //host/path 这种相对协议写法。"""
+    if not u:
+        return u
+    if u.startswith("//"):
+        return "https:" + u
+    if not u.startswith("http"):
+        return "https://" + u
+    return u
+
+
+def cover_candidates(site, stored):
+    """优先用元数据里存的 cover URL（实测仍有效），取不到再走端点。"""
+    if not stored:
+        return []
+    if site == "pica":
+        u = pica_cover_url(stored)
+        return [absolute(u)] if u else []
+    return [absolute(stored)]
+
+
 for row in rows:
-    site, rel_path, cid = row.split("\t")
+    parts = row.split("\t")
+    site, rel_path, cid = parts[0], parts[1], parts[2]
+    stored_cover = parts[3] if len(parts) > 3 else ""
     key = hashlib.sha256(rel_path.encode()).hexdigest()[:16]
     shard = key[:2]
-    url = f"{API}/cover/{site}/{cid}"
-    req = urllib.request.Request(url, headers={"Authorization": AUTH})
+    urls = cover_candidates(site, stored_cover)
+    if not urls:
+        urls = [f"{API}/cover/{site}/{cid}"]
+    url = urls[0]
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": AUTH} if url.startswith(API) else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"},
+    )
     data = None
     ctype = ""
     try:

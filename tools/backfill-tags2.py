@@ -38,7 +38,9 @@ def psql(sql):
     )
     if r.returncode:
         raise RuntimeError(r.stderr[:300])
-    return [l for l in r.stdout.splitlines() if l]
+    import re as _re
+    # psql 会把 "UPDATE 20" 这类命令行标签也打进 stdout，必须过滤
+    return [l for l in r.stdout.splitlines() if l and not _re.match(r"^(UPDATE|INSERT|DELETE|SELECT|COPY) \d+$", l)]
 
 
 def api(path, tries=2):

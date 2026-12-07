@@ -117,6 +117,9 @@ class DownloadExecutor(
     val chapters = source.chapters(seriesId)
     if (chapters.isEmpty()) throw IllegalStateException("合集没有章节：$seriesId")
 
+    // 系列标题用**系列页的总标题**（detail(seriesId)），不是第一章的标题：
+    // 章节标题通常带汉化组/版本后缀，拿来当系列名会把系列拆花。
+    val seriesTitle = titleOf(runCatching { source.detail(seriesId) }.getOrDefault(emptyMap()))
     val dir = Path.of(outputRoot, sourceId, "series", bucketOf(seriesId), seriesId)
     Files.createDirectories(dir)
 
@@ -145,8 +148,9 @@ class DownloadExecutor(
                 bytes = Files.size(target),
                 layout = "series",
                 bucket = bucketOf(seriesId),
-                title = chapters.firstOrNull()?.title?.takeIf { it.isNotBlank() },
-                pageCount = files.size,
+                title = seriesTitle,
+                // 系列级行的 page_count 没有意义（那是单卷页数），留空
+                pageCount = null,
               ),
             )
             target

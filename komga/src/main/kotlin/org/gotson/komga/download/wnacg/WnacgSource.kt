@@ -34,6 +34,8 @@ class WnacgSource(
           "category" to n.path("category").asText(""),
           "time" to n.path("time").asText(""),
           "isSeries" to (n.path("is_series").asInt(0) == 1),
+          // 汉化判定：分类里的「／漢化」或标题/标签里的汉化字样
+          "chinese" to isChinese(n.path("category").asText(""), n.path("title").asText("")),
         )
       }
     return mapOf(
@@ -42,6 +44,15 @@ class WnacgSource(
       "page" to data.path("page").asInt(page),
       "docs" to docs,
     )
+  }
+
+  /** 汉化判定：分类里的「／漢化」或标题里的汉化字样。 */
+  private fun isChinese(
+    category: String,
+    title: String,
+  ): Boolean {
+    val re = Regex("汉化|漢化|中文|中国翻訳|中国翻译|中文翻译")
+    return re.containsMatchIn(category) || re.containsMatchIn(title)
   }
 
   override fun detail(comicId: String): Map<String, Any?> = WnacgJson.toMap(withCode(client.detail(comicId)))

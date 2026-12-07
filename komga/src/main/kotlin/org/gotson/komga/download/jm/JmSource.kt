@@ -48,6 +48,7 @@ class JmSource(
           "image" to n.path("image").asText(""),
           "category" to n.path("category").path("title").asText(""),
           "isSeries" to false,
+          "chinese" to !Regex("生肉|日本語|日文原版").containsMatchIn(n.path("name").asText("")),
         )
       }
     return mapOf(

@@ -29,6 +29,13 @@
             <v-btn block color="primary" variant="flat" :loading="searching" @click="search">
               搜索
             </v-btn>
+            <v-switch
+              v-model="chineseOnly"
+              :label="'只看汉化'"
+              density="compact"
+              hide-details
+              class="ml-2"
+            />
           </v-col>
         </v-row>
         <div class="text-caption text-medium-emphasis mt-2">
@@ -64,6 +71,23 @@
               <v-card-text class="pa-2 flex-grow-0">
                 <div class="text-body-2" style="height: 2.7em; overflow: hidden">{{ doc.name }}</div>
                 <div class="text-caption text-medium-emphasis">
+                  <v-chip
+                    v-if="doc.chinese"
+                    size="x-small"
+                    color="primary"
+                    variant="flat"
+                    class="mr-1"
+                  >
+                    汉化
+                  </v-chip>
+                  <v-chip
+                    v-else
+                    size="x-small"
+                    variant="tonal"
+                    class="mr-1"
+                  >
+                    生肉
+                  </v-chip>
                   {{ doc.category }}<span v-if="doc.pages"> · {{ doc.pages }} 页</span>
                 </div>
               </v-card-text>
@@ -140,6 +164,7 @@ interface Doc {
   category?: string
   pages?: number
   isSeries?: boolean
+  chinese?: boolean
   queued?: boolean
 }
 
@@ -161,6 +186,7 @@ const docs = ref<Doc[]>([])
 const jobs = ref<Job[]>([])
 const resultInfo = ref('')
 const searching = ref(false)
+const chineseOnly = ref(true)
 const snackbar = ref(false)
 const snackbarText = ref('')
 
@@ -187,7 +213,8 @@ async function search() {
   resultInfo.value = '搜索中…'
   try {
     const data = await jsonFetch<{ total?: number; docs?: Doc[] }>(
-      `${API}/search/${source.value}?keyword=${encodeURIComponent(keyword.value)}&page=1`,
+      `${API}/search/${source.value}?keyword=${encodeURIComponent(keyword.value)}&page=1` +
+        `&chineseOnly=${chineseOnly.value}&preferChinese=true`,
     )
     docs.value = (data.docs || []).map((d) => ({ ...d, queued: false }))
     resultInfo.value = data.total ? `共 ${data.total} 条` : '无结果'

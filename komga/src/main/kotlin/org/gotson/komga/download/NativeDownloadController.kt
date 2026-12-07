@@ -108,9 +108,19 @@ class NativeDownloadController(
     @PathVariable sourceId: String,
     @RequestParam keyword: String,
     @RequestParam(defaultValue = "1") page: Int,
+    /** 只要汉化/中文（wnacg 主要靠它筛掉日文原版） */
+    @RequestParam(defaultValue = "false") chineseOnly: Boolean,
+    /** 汉化优先排序（默认开） */
+    @RequestParam(defaultValue = "true") preferChinese: Boolean,
   ): Map<String, Any?> {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
-    return source.search(keyword, page)
+    val result = source.search(keyword, page)
+    @Suppress("UNCHECKED_CAST")
+    val docs = (result["docs"] as? List<Map<String, Any?>>) ?: emptyList()
+    var processed = docs
+    if (chineseOnly) processed = processed.filter { it["chinese"] == true }
+    if (preferChinese) processed = processed.sortedByDescending { it["chinese"] == true }
+    return result + ("docs" to processed) + ("chineseFiltered" to docs.count { it["chinese"] == true })
   }
 
   @GetMapping("/detail/{sourceId}/{comicId}")

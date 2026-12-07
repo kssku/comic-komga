@@ -41,6 +41,7 @@ class PicaSource(
           "image" to (PicaClient.imageUrl(n.path("thumb").path("fileServer").asText(""), n.path("thumb").path("path").asText("")) ?: ""),
           "category" to n.path("categories").joinToString("/") { it.asText() },
           "isSeries" to false,
+          "chinese" to !n.path("categories").any { it.asText().contains("生肉") },
         )
       }
     return mapOf(

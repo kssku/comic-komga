@@ -53,6 +53,11 @@ class ComicInfoProvider(
     )
 
   override fun getBookMetadataFromBook(book: BookWithMedia): BookMetadataPatch? {
+    // CUSTOM FORK (2026-12-07)：多卷作品不要做「书级」元数据覆盖。
+    // comic_meta 里只有系列级标题（archive_file 把章节路径映射到系列 id），
+    // 套到每卷上会让 10 卷全叫同一个名字；卷标题保持卷号（1/2/3…）才是对的。
+    if (!book.book.oneshot) return null
+
     // Prefer the external comic metadata database when configured: it provides
     // title and tags WITHOUT opening the book archive, so metadata refresh never
     // triggers a download from the cloud drive. Falls back to the embedded XML.

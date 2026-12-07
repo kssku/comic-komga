@@ -1,6 +1,9 @@
 package org.gotson.komga.download
 
 import org.slf4j.LoggerFactory
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.net.InetSocketAddress
@@ -44,6 +47,9 @@ class DownloadExecutor(
   private val coversRoot: String,
   @param:Value("\${komga.download.proxy:}")
   private val proxyUrl: String,
+  // jm 图片 CDN 按区域下发，非 CN 出口拿不到图；默认直连
+  @param:Value("\${komga.download.jm.image-proxy:}")
+  private val jmImageProxy: String = "",
   @param:Value("\${komga.download.concurrency:2}")
   private val concurrency: Int,
   @param:Value("\${komga.download.timeout-seconds:60}")
@@ -84,7 +90,8 @@ class DownloadExecutor(
     val tmp = Files.createTempDirectory("komga-dl-")
     try {
       val descrambler = jmDescrambler(source, chapterId ?: comicId)
-      val files = downloadPages(pages, imgRoots, tmp, descrambler)
+      val proxy = if (sourceId == "jm") jmImageProxy else null
+      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler)
       val cbz = packOneshot(sourceId, comicId, files)
       writeCoverMirror(cbz, files)
       val registered = register(cbz, files.size)
@@ -139,7 +146,8 @@ class DownloadExecutor(
           val tmp = Files.createTempDirectory("komga-dl-")
           try {
             val descrambler = jmDescrambler(source, ch.id)
-            val files = downloadPages(pages, imgRoots, tmp, descrambler)
+            val proxy = if (sourceId == "jm") jmImageProxy else null
+            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -195,14 +203,27 @@ class DownloadExecutor(
           .maxByOrNull { it.first.toString().length }
           ?: return@runCatching null
       val rel = match.first.relativize(abs).toString()
+      // 队列线程没有 SecurityContext，而内部登记接口要求 ROLE_ADMIN
+      val ctx = SecurityContextHolder.createEmptyContext()
+      ctx.authentication =
+        UsernamePasswordAuthenticationToken(
+          "download-queue",
+          null,
+          listOf(SimpleGrantedAuthority("ROLE_ADMIN")),
+        )
+      SecurityContextHolder.setContext(ctx)
       val resp =
-        registerBookController.register(
+        try {
+          registerBookController.register(
           org.gotson.komga.interfaces.api.rest.RegisterBookController.RegisterRequest(
             relativePath = rel,
             libraryId = match.second.id,
             trust = false,
           ),
         )
+        } finally {
+          SecurityContextHolder.clearContext()
+        }
       logger.info("登记 {} -> {}", rel, resp.status)
       resp.bookId?.let { id ->
         runCatching {
@@ -232,9 +253,11 @@ class DownloadExecutor(
     pages: List<String>,
     imgRoots: List<String>,
     tmp: Path,
+    proxyOverride: String? = null,
     descrambler: ((Path, String) -> Unit)? = null,
   ): List<Path> {
-    val client = httpClient()
+    val proxy = proxyOverride ?: proxyUrl
+    val client = httpClient(proxy)
     val pool = Executors.newFixedThreadPool(concurrency)
     try {
       val futures =
@@ -424,14 +447,14 @@ class DownloadExecutor(
     return raw
   }
 
-  private fun httpClient(): HttpClient {
+  private fun httpClient(effectiveProxy: String = proxyUrl): HttpClient {
     val builder =
       HttpClient
         .newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
-    if (proxyUrl.isNotBlank()) {
-      val uri = URI.create(proxyUrl)
+    if (effectiveProxy.isNotBlank()) {
+      val uri = URI.create(effectiveProxy)
       builder.proxy(ProxySelector.of(InetSocketAddress(uri.host, if (uri.port > 0) uri.port else 80)))
     }
     return builder.build()

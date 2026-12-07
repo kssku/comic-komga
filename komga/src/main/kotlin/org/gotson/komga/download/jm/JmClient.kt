@@ -31,7 +31,8 @@ import javax.crypto.spec.SecretKeySpec
 class JmClient(
   @param:Value("\${komga.download.jm.api-bases:www.cdnutc.club,www.cdnutc.cc,www.cdngwc.net,www.cdngwc.club}")
   private val apiBases: String = "www.cdnutc.club",
-  @param:Value("\${komga.download.proxy:}")
+  // jm 对非 CN 出口不给图片清单：默认**直连**，可单独配置
+  @param:Value("\${komga.download.jm.proxy:}")
   private val proxyUrl: String = "",
   @param:Value("\${komga.download.timeout-seconds:30}")
   private val timeoutSeconds: Long = 30,

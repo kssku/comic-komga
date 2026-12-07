@@ -105,16 +105,35 @@ class JmSource(
     return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }
   }
 
-  /** 封面：图床不固定，从该作品首话的首图反推 host，再拼 /media/albums/{aid}.jpg */
-  fun coverUrl(albumId: String): String? = runCatching {
-    val album = client.get("/album", mapOf("id" to albumId))
-    val sid = album.path("series_id").asText("").ifBlank { albumId }
-    val firstEpisode = album.path("series").firstOrNull()?.path("id")?.asText()?.takeIf { it.isNotBlank() } ?: albumId
-    val read = client.get("/comic_read", mapOf("id" to firstEpisode))
-    val image = read.path("images").firstOrNull()?.path("image")?.asText("") ?: return null
-    val host = runCatching { java.net.URI.create(image).host }.getOrNull() ?: return null
-    "https://$host/media/albums/$sid.jpg"
-  }.getOrNull()
+  /**
+   * 封面候选 URL：jm 的图床域名**每次请求都会轮换**，其中一部分不可达
+   * （实测 cdn-msp12.jmdanjonproxy.xyz 000，cdn-msp3.jmdanjonproxy.vip 200），
+   * 所以返回一组候选，由调用方逐个尝试。
+   */
+  fun coverUrls(albumId: String): List<String> {
+    val hosts = linkedSetOf<String>()
+    runCatching {
+      val album = client.get("/album", mapOf("id" to albumId))
+      val firstEpisode = album.path("series").firstOrNull()?.path("id")?.asText()?.takeIf { it.isNotBlank() } ?: albumId
+      val read = client.get("/comic_read", mapOf("id" to firstEpisode))
+      read.path("images").firstOrNull()?.path("image")?.asText("")?.let { img ->
+        runCatching { java.net.URI.create(img).host }.getOrNull()?.let { hosts.add(it) }
+      }
+    }
+    hosts.addAll(KNOWN_HOSTS)
+    return hosts.map { "https://$it/media/albums/$albumId.jpg" }
+  }
+
+  companion object {
+    // mangrab 常量里的候选图床（2026-12 实测可用的排在前面）
+    private val KNOWN_HOSTS =
+      listOf(
+        "cdn-msp3.jmdanjonproxy.vip",
+        "cdn-msp.jmapiproxy1.cc",
+        "cdn-msp2.jmapiproxy1.cc",
+        "cdn-msp3.jmapiproxy3.cc",
+      )
+  }
 
   @Suppress("unused")
   private fun JsonNode.blank(): Boolean = asText("").isBlank()

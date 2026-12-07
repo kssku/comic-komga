@@ -421,15 +421,16 @@ class DownloadExecutor(
     val source = sources.byId(sourceId) ?: return null
     val proxy = if (sourceId == "jm") jmImageProxy else proxyUrl
 
-    val coverRaw =
+    val candidates: List<String> =
       if (source is org.gotson.komga.download.jm.JmSource) {
-        source.coverUrl(comicId)
+        source.coverUrls(comicId)
       } else {
-        (runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String)
+        listOfNotNull((runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String))
+          .map { if (it.startsWith("//")) "https:$it" else it }
       }
-    if (!coverRaw.isNullOrBlank()) {
-      val url = if (coverRaw.startsWith("//")) "https:$coverRaw" else coverRaw
-      runCatching { getBytes(url, proxy) }.getOrNull()?.let { return it }
+    for (url in candidates) {
+      val got = runCatching { getBytes(url, proxy) }.getOrElse { null }
+      if (got != null) return got
     }
 
     // 回退：正文首图（同一池/同一出口）

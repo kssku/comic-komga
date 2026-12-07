@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""封面回填（任务表版）：从 cover_tasks 抢占任务，避免每个 worker 全表扫描。
+
+一次性建表见 cover_tasks.sql；本脚本只处理 state='new' 的任务。
+
+用法：python3 backfill-covers2.py [每批数量]
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+BATCH = int(sys.argv[1]) if len(sys.argv) > 1 else 25
+COVERS = "/srv/comic-stack/komga/covers"
+PROXY = "http://192.168.31.125:7890"
+API = "http://127.0.0.1:25600/api/v1/download/native"
+
+
+def env_of(container, key):
+    out = subprocess.run(
+        ["docker", "inspect", container, "--format", "{{range .Config.Env}}{{println .}}{{end}}"],
+        capture_output=True, text=True,
+    ).stdout
+    for line in out.splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1]
+    return ""
+
+
+AUTH = "Basic " + base64.b64encode(
+    f'{env_of("mangrab", "MANGRAB_KOMGA_USER")}:{env_of("mangrab", "MANGRAB_KOMGA_PASS")}'.encode()
+).decode()
+
+
+def psql(sql):
+    r = subprocess.run(
+        ["docker", "exec", "komga", "gosu", "postgres", "psql", "-d", "komga_pgtest", "-Atc", sql],
+        capture_output=True, text=True,
+    )
+    if r.returncode:
+        raise RuntimeError(r.stderr[:300])
+    return [l for l in r.stdout.splitlines() if l]
+
+
+def absolute(u):
+    if not u:
+        return u
+    if u.startswith("//"):
+        return "https:" + u
+    if not u.startswith("http"):
+        return "https://" + u
+    return u
+
+
+def pica_cover_url(raw):
+    try:
+        obj = json.loads(raw)
+        path = obj.get("path") or ""
+    except Exception:
+        return None
+    if not path:
+        return None
+    m = re.search(r"/([A-Za-z0-9_-]{20,})\.jpg$", path)
+    if m:
+        tok = m.group(1)
+        try:
+            decoded = base64.urlsafe_b64decode(tok + "=" * (-len(tok) % 4)).decode()
+            if decoded.startswith("http"):
+                return decoded
+        except Exception:
+            pass
+    return f"https://storage1.picacomic.com/static/{path}"
+
+
+def candidates(site, stored):
+    if not stored:
+        return []
+    if site == "pica":
+        u = pica_cover_url(stored)
+        return [u] if u else []
+    return [absolute(stored)]
+
+
+def fetch(url, use_auth, proxy=False):
+    headers = {"Authorization": AUTH} if use_auth else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"}
+    opener = urllib.request.build_opener()
+    if proxy:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": PROXY, "http": PROXY}))
+    req = urllib.request.Request(url, headers=headers)
+    with opener.open(req, timeout=40) as r:
+        return r.read(), r.headers.get("Content-Type", "")
+
+
+claimed = psql(
+    "update cover_tasks set state='claimed' "
+    "where id in (select id from cover_tasks where state='new' order by id limit %d for update skip locked) "
+    "returning id, site, rel_path, cid, coalesce(stored_cover,'')" % BATCH
+)
+if not claimed:
+    print("没有待办任务", flush=True)
+    sys.exit(0)
+
+ok = fail = 0
+done_keys = []
+done_ids = []
+for row in claimed:
+    parts = row.split("|", 4)
+    if len(parts) < 5:
+        print(f"跳过异常任务行: {row[:60]}", flush=True)
+        continue
+    tid, site, rel_path, cid, stored = parts
+    key = hashlib.sha256(rel_path.encode()).hexdigest()[:16]
+    urls = candidates(site, stored) or [f"{API}/cover/{site}/{cid}"]
+    data = ctype = None
+    for i, url in enumerate(urls):
+        for use_proxy in (False, True):
+            try:
+                payload, ct = fetch(url, url.startswith(API), proxy=use_proxy)
+                if payload:
+                    data, ctype = payload, ct
+                    break
+            except Exception:
+                continue
+        if data:
+            break
+    try:
+        if not data:
+            raise RuntimeError("取图失败")
+        ext = "webp" if "webp" in (ctype or "") else ("png" if "png" in (ctype or "") else "jpg")
+        d = os.path.join(COVERS, key[:2])
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, f"{key}.{ext}")
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+        done_keys.append(key)
+        done_ids.append(tid)
+        ok += 1
+        if len(done_ids) >= 40:
+            psql(f"update cover_tasks set state='done' where id in ({','.join(done_ids)})")
+            done_ids.clear()
+    except Exception as e:
+        fail += 1
+        psql(f"update cover_tasks set state='failed', err='{str(e)[:100].replace(chr(39),'')}' where id={tid}")
+
+if done_ids:
+    psql(f"update cover_tasks set state='done' where id in ({','.join(done_ids)})")
+if done_keys:
+    vals = ",".join(f"('{k}')" for k in done_keys)
+    psql(f"insert into cover_keys(k) values {vals} on conflict do nothing")
+print(f"成功 {ok}，失败 {fail}", flush=True)

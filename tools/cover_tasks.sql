@@ -1,0 +1,18 @@
+drop table if exists cover_tasks;
+create table cover_tasks as
+select row_number() over () as id,
+       a.site,
+       a.rel_path,
+       coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) as cid,
+       coalesce(w.cover,'') as stored_cover
+  from comic_meta.archive_file a
+  left join comic_meta.work w on w.site = a.site and w.work_id = a.work_id
+  left join cover_keys c on c.k = left(encode(digest(a.rel_path,'sha256'),'hex'),16)
+ where c.k is null
+   and a.site in ('wnacg','jm','pica')
+   and coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) is not null;
+alter table cover_tasks add primary key (id);
+alter table cover_tasks add column state text default 'new';
+alter table cover_tasks add column err text;
+create index cover_tasks_state_idx on cover_tasks (state, id);
+select state, count(*) from cover_tasks group by 1;

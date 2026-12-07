@@ -2,6 +2,8 @@ package org.gotson.komga.download
 
 import org.gotson.komga.download.wnacg.WnacgAuth
 import org.gotson.komga.download.wnacg.WnacgClient
+import org.gotson.komga.download.jm.JmClient
+import org.gotson.komga.download.jm.JmSource
 import org.gotson.komga.download.wnacg.WnacgSource
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -32,7 +34,10 @@ class DownloadModuleConfiguration(
   fun wnacgSource(client: WnacgClient): WnacgSource = WnacgSource(client)
 
   @Bean
-  fun downloadSources(wnacg: WnacgSource): DownloadSources = DownloadSources(listOf(wnacg))
+  fun downloadSources(
+    wnacg: WnacgSource,
+    jm: JmSource,
+  ): DownloadSources = DownloadSources(listOf(wnacg, jm))
 }
 
 /** 源站注册表：供控制器与后续队列使用 */

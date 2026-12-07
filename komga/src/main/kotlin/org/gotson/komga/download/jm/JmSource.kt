@@ -1,0 +1,91 @@
+package org.gotson.komga.download.jm
+
+import com.fasterxml.jackson.databind.JsonNode
+import org.gotson.komga.download.DownloadChapter
+import org.gotson.komga.download.DownloadSource
+import org.springframework.stereotype.Component
+
+/**
+ * 禁漫（jm）源。
+ *
+ * 结构（见 jm-api-reverse/docs/API.md）：
+ *  - `/album?id=` 的 `series[]` 是**章节列表**（jm 的 series = 单话）
+ *  - `/comic_read?id=<章节 id>` 返回该话的完整图片 URL
+ *  - 封面：`/media/albums/{aid}.jpg`（图床由服务端下发，这里用搜索/详情的 image）
+ */
+@Component
+class JmSource(
+  private val client: JmClient,
+) : DownloadSource {
+  override val id: String = "jm"
+  override val displayName: String = "禁漫（jm）"
+
+  override fun search(
+    keyword: String,
+    page: Int,
+  ): Map<String, Any?> {
+    val data =
+      client.get(
+        "/search",
+        mapOf(
+          "search_query" to keyword,
+          "page" to page.coerceAtLeast(1).toString(),
+          "main_tag" to "0",
+          "o" to "mr",
+        ),
+      )
+    val docs =
+      data.path("content").map { n ->
+        mapOf(
+          "id" to n.path("id").asText(),
+          "name" to n.path("name").asText(""),
+          "image" to n.path("image").asText(""),
+          "category" to n.path("category").path("title").asText(""),
+          "isSeries" to false,
+        )
+      }
+    return mapOf(
+      "total" to data.path("total").asInt(0),
+      "docs" to docs,
+    )
+  }
+
+  override fun detail(comicId: String): Map<String, Any?> {
+    val data = client.get("/album", mapOf("id" to comicId))
+    return mapOf(
+      "id" to data.path("id").asText(comicId),
+      "title" to data.path("name").asText(""),
+      "name" to data.path("name").asText(""),
+      "description" to data.path("description").asText(""),
+      "author" to data.path("author").joinToString(", ") { it.asText() },
+      "tags" to data.path("tags").map { it.asText() },
+      "seriesId" to data.path("series_id").asText(""),
+      "pages" to data.path("total_photos").asInt(0),
+    )
+  }
+
+  override fun chapters(seriesId: String): List<DownloadChapter> {
+    val data = client.get("/album", mapOf("id" to seriesId))
+    return data.path("series").map { n ->
+      val sort = n.path("sort").asText("1")
+      val name = n.path("name").asText("")
+      DownloadChapter(
+        id = n.path("id").asText(),
+        title = name.ifBlank { "第 ${sort} 話" },
+        pages = null,
+        time = null,
+      )
+    }
+  }
+
+  override fun pages(
+    comicId: String,
+    chapterId: String?,
+  ): List<String> {
+    val data = client.get("/comic_read", mapOf("id" to (chapterId ?: comicId)))
+    return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }
+  }
+
+  @Suppress("unused")
+  private fun JsonNode.blank(): Boolean = asText("").isBlank()
+}

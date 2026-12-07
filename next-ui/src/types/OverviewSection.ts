@@ -11,10 +11,16 @@ export const OverviewSectionValues = [
   'recently_read_books',
 ] as const
 
-export const OverviewSectionsDefault: ClientSettingUserOverviewSection[] =
-  OverviewSectionValues.map((section) => ({
+// CUSTOM FORK (2026-12-07)：默认不展示「最近添加的书籍」。
+// 多卷作品在库里是「一章一个 Book」，按书籍列会把一个系列拆成 1/2/3/4 一堆卡片；
+// 改用「最近添加的系列」一节，一个系列只出现一次。用户仍可在编辑区块里手动加回来。
+const defaultSectionValues = OverviewSectionValues.filter((it) => it !== 'recently_added_books')
+
+export const OverviewSectionsDefault: ClientSettingUserOverviewSection[] = defaultSectionValues.map(
+  (section) => ({
     section: section,
-  }))
+  }),
+)
 
 export type OverviewSection = (typeof OverviewSectionValues)[number]
 

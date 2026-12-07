@@ -41,7 +41,12 @@ class PicaSource(
           "image" to (PicaClient.imageUrl(n.path("thumb").path("fileServer").asText(""), n.path("thumb").path("path").asText("")) ?: ""),
           "category" to n.path("categories").joinToString("/") { it.asText() },
           "isSeries" to false,
-          "chinese" to !n.path("categories").any { it.asText().contains("生肉") },
+          // 权威字段：chineseTeam（汉化组）。有值 = 汉化；无值再排除生肉分类。
+          "chineseTeam" to n.path("chineseTeam").asText(""),
+          "chinese" to (
+            n.path("chineseTeam").asText("").isNotBlank() ||
+              !n.path("categories").any { it.asText().contains("生肉") }
+          ),
         )
       }
     return mapOf(

@@ -46,13 +46,17 @@ class WnacgSource(
     )
   }
 
-  /** 汉化判定：分类里的「／漢化」或标题里的汉化字样。 */
+  /**
+   * 汉化判定：以 API 的 `category` 为权威（`同人誌／漢化` vs `同人誌／日語`），
+   * 标题只在分类缺失时兜底（见 wnacg-api-reverse/docs/API.md §4.3）。
+   */
   private fun isChinese(
     category: String,
     title: String,
   ): Boolean {
-    val re = Regex("汉化|漢化|中文|中国翻訳|中国翻译|中文翻译")
-    return re.containsMatchIn(category) || re.containsMatchIn(title)
+    if (category.contains("日語") || category.contains("日文")) return false
+    if (category.contains("漢化") || category.contains("汉化")) return true
+    return Regex("汉化|漢化|中文|中国翻訳|中国翻译|中文翻译").containsMatchIn(title)
   }
 
   override fun detail(comicId: String): Map<String, Any?> = WnacgJson.toMap(withCode(client.detail(comicId)))

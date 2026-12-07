@@ -71,15 +71,20 @@ def esc(s):
     return s.replace("'", "''")
 
 
+import os
+SITE_FILTER = os.environ.get("BACKFILL_SITE", "")
+site_cond = f"and s.url like '%/{SITE_FILTER}/%'" if SITE_FILTER else ""
 rows = psql(
     "select s.id||chr(9)||s.url from series s "
     "where s.deleted_date is null "
     "and not exists (select 1 from series_metadata_tag t where t.series_id = s.id) "
+    f"{site_cond} "
     f"limit {LIMIT}"
 )
 print(f"待补标签系列：{len(rows)}", flush=True)
 
 ok = fail = 0
+pending_sql = []
 for row in rows:
     sid, url = row.split("\t")
     site, workid = parse(url)
@@ -98,20 +103,22 @@ for row in rows:
         continue
     values = ",".join(f"('{site}','{esc(t)}')" for t in tags)
     names = ",".join(f"'{esc(t)}'" for t in tags)
-    try:
-        psql(
-            f"insert into comic_meta.tag (site,name) values {values} on conflict (site,name) do nothing;"
-            f"insert into comic_meta.work_tag (site,work_id,tag_id) "
-            f"select '{site}','{esc(workid)}',id from comic_meta.tag where site='{site}' and name in ({names}) "
-            "on conflict do nothing;"
-            f"insert into series_metadata_tag (series_id,tag) "
-            f"select '{sid}',name from comic_meta.tag where site='{site}' and name in ({names}) "
-            "on conflict do nothing"
-        )
-        ok += 1
-    except Exception as e:
-        fail += 1
-        print(f"  写库失败 {site}/{workid}: {e}", flush=True)
+    pending_sql.append(
+        f"insert into comic_meta.tag (site,name) values {values} on conflict (site,name) do nothing;"
+        f"insert into comic_meta.work_tag (site,work_id,tag_id) "
+        f"select '{site}','{esc(workid)}',id from comic_meta.tag where site='{site}' and name in ({names}) "
+        "on conflict do nothing;"
+        f"insert into series_metadata_tag (series_id,tag) "
+        f"select '{sid}',name from comic_meta.tag where site='{site}' and name in ({names}) "
+        "on conflict do nothing"
+    )
+    ok += 1
+    if len(pending_sql) >= 20:
+        psql(";".join(pending_sql))
+        pending_sql.clear()
     time.sleep(0.3)
+    continue
 
+if pending_sql:
+    psql(";".join(pending_sql))
 print(f"完成：成功 {ok}，失败 {fail}", flush=True)

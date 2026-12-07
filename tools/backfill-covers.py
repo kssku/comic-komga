@@ -44,16 +44,21 @@ def psql(sql):
 
 
 site_filter = f"and a.site = '{SITE}'" if SITE else ""
+EXTRA = os.environ.get("BACKFILL_FILTER", "")
+extra_filter = f"and {EXTRA}" if EXTRA else ""
 rows = psql(
-    "select a.site||chr(9)||a.rel_path||chr(9)||coalesce(a.volume_id, a.work_id) "
+    "select a.site||chr(9)||a.rel_path||chr(9)||coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) "
     "  from comic_meta.archive_file a "
     "  left join cover_keys c on c.k = left(encode(digest(a.rel_path,'sha256'),'hex'),16) "
     f" where c.k is null and a.site in ('wnacg','jm','pica') {site_filter} "
+    "and coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) is not null "
+    f"{extra_filter} "
     f" limit {LIMIT}"
 )
 print(f"待补封面：{len(rows)}", flush=True)
 
 ok = fail = 0
+done_keys = []
 for row in rows:
     site, rel_path, cid = row.split("\t")
     key = hashlib.sha256(rel_path.encode()).hexdigest()[:16]
@@ -82,11 +87,18 @@ for row in rows:
         with open(path + ".part", "wb") as f:
             f.write(data)
         os.replace(path + ".part", path)
-        psql(f"insert into cover_keys(k) values ('{key}') on conflict do nothing")
+        done_keys.append(key)
         ok += 1
+        if len(done_keys) >= 20:
+            vals = ",".join(f"('{k}')" for k in done_keys)
+            psql(f"insert into cover_keys(k) values {vals} on conflict do nothing")
+            done_keys.clear()
     except Exception as e:
         fail += 1
         print(f"  失败 {site}/{cid} ({rel_path[:40]}): {e}", flush=True)
     time.sleep(0.3)
 
+if done_keys:
+    vals = ",".join(f"('{k}')" for k in done_keys)
+    psql(f"insert into cover_keys(k) values {vals} on conflict do nothing")
 print(f"完成：成功 {ok}，失败 {fail}", flush=True)

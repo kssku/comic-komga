@@ -61,6 +61,7 @@ class PicaSource(
       "pages" to comic.path("pagesCount").asInt(0),
       // 归档按年份分桶（pica/{oneshots|series}/{year}/…）
       "year" to comic.path("created_at").asText("").take(4).takeIf { it.toIntOrNull() != null },
+      "cover" to (PicaClient.imageUrl(comic.path("thumb").path("fileServer").asText(""), comic.path("thumb").path("path").asText("")) ?: ""),
       "chapters" to comic.path("epsCount").asInt(0),
     )
   }

@@ -20,6 +20,12 @@ class JmSource(
   override val id: String = "jm"
   override val displayName: String = "禁漫（jm）"
 
+  /** 最近一次 `pages()` 从 `/comic_read` 拿到的 scramble_id（单线程队列，按章顺序安全）。 */
+  @Volatile
+  private var scrambleId: Long = 0L
+
+  fun lastScrambleId(): Long = scrambleId
+
   override fun search(
     keyword: String,
     page: Int,
@@ -66,7 +72,19 @@ class JmSource(
 
   override fun chapters(seriesId: String): List<DownloadChapter> {
     val data = client.get("/album", mapOf("id" to seriesId))
-    return data.path("series").map { n ->
+    val list = data.path("series")
+    if (list.isEmpty) {
+      // 单话专辑：series 为空，自己就是一话
+      return listOf(
+        DownloadChapter(
+          id = seriesId,
+          title = data.path("name").asText(""),
+          pages = data.path("total_photos").asInt(0).takeIf { it > 0 },
+          time = null,
+        ),
+      )
+    }
+    return list.map { n ->
       val sort = n.path("sort").asText("1")
       val name = n.path("name").asText("")
       DownloadChapter(
@@ -83,6 +101,7 @@ class JmSource(
     chapterId: String?,
   ): List<String> {
     val data = client.get("/comic_read", mapOf("id" to (chapterId ?: comicId)))
+    scrambleId = data.path("scramble_id").asText("0").toLongOrNull() ?: 0L
     return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }
   }
 

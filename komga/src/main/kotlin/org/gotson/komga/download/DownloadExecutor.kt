@@ -83,7 +83,8 @@ class DownloadExecutor(
 
     val tmp = Files.createTempDirectory("komga-dl-")
     try {
-      val files = downloadPages(pages, imgRoots, tmp)
+      val descrambler = jmDescrambler(source, chapterId ?: comicId)
+      val files = downloadPages(pages, imgRoots, tmp, descrambler)
       val cbz = packOneshot(sourceId, comicId, files)
       writeCoverMirror(cbz, files)
       val registered = register(cbz, files.size)
@@ -137,7 +138,8 @@ class DownloadExecutor(
           if (pages.isEmpty()) throw IllegalStateException("章节 ${ch.id} 没有图片")
           val tmp = Files.createTempDirectory("komga-dl-")
           try {
-            val files = downloadPages(pages, imgRoots, tmp)
+            val descrambler = jmDescrambler(source, ch.id)
+            val files = downloadPages(pages, imgRoots, tmp, descrambler)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -230,6 +232,7 @@ class DownloadExecutor(
     pages: List<String>,
     imgRoots: List<String>,
     tmp: Path,
+    descrambler: ((Path, String) -> Unit)? = null,
   ): List<Path> {
     val client = httpClient()
     val pool = Executors.newFixedThreadPool(concurrency)
@@ -260,6 +263,7 @@ class DownloadExecutor(
                       .build()
                   val resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target))
                   if (resp.statusCode() in 200..299) {
+                    descrambler?.let { it(target, url) }
                     Thread.sleep(150) // 站点限流敏感：成功也留一点间隔
                     return@Callable target
                   }
@@ -351,6 +355,29 @@ class DownloadExecutor(
     val tmp = dir.resolve("$key.$ext.part")
     Files.copy(first, tmp, StandardCopyOption.REPLACE_EXISTING)
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+  }
+
+  /** jm 图片乱序还原器；其它源返回 null。 */
+  private fun jmDescrambler(
+    source: DownloadSource,
+    chapterId: String?,
+  ): ((Path, String) -> Unit)? {
+    if (source !is org.gotson.komga.download.jm.JmSource) return null
+    val scrambleId = source.lastScrambleId()
+    if (scrambleId <= 0L) return null
+    val cid = chapterId?.toLongOrNull() ?: return null
+    return { file, url ->
+      runCatching {
+        val ext = org.gotson.komga.download.jm.JmScramble.extensionOf(url)
+        val stem = org.gotson.komga.download.jm.JmScramble.stemOf(url)
+        val bn = org.gotson.komga.download.jm.JmScramble.blockNum(cid, stem, ext, scrambleId)
+        if (bn > 0) {
+          val raw = Files.readAllBytes(file)
+          val fixed = org.gotson.komga.download.jm.JmScramble.descramble(raw, bn, ext)
+          if (fixed !== raw) Files.write(file, fixed)
+        }
+      }.onFailure { logger.warn("jm 还原失败 {}: {}", url, it.message) }
+    }
   }
 
   /** 相对 /content 的路径（archive_file.rel_path 口径） */

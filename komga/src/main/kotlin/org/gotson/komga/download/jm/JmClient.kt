@@ -35,6 +35,10 @@ class JmClient(
   private val proxyUrl: String = "",
   @param:Value("\${komga.download.timeout-seconds:30}")
   private val timeoutSeconds: Long = 30,
+  @param:Value("\${komga.download.jm.username:}")
+  private val username: String = "",
+  @param:Value("\${komga.download.jm.password:}")
+  private val password: String = "",
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
   private val mapper = ObjectMapper()
@@ -43,11 +47,21 @@ class JmClient(
   @Volatile
   private var current: String = domains.firstOrNull() ?: ""
 
+  @Volatile
+  private var jwtToken: String? = null
+
+  @Volatile
+  private var avsCookie: String? = null
+
   /** 返回解密后的 JSON 节点；失败抛异常。 */
   fun get(
     path: String,
     query: Map<String, String> = emptyMap(),
   ): JsonNode {
+    // 匿名也能查元数据，但图片列表会返回 0 张；有账号就先登录
+    if (username.isNotBlank() && jwtToken == null && path != "/login") {
+      runCatching { login() }.onFailure { logger.warn("jm 登录失败: {}", it.message) }
+    }
     val ts = System.currentTimeMillis() / 1000
     val token = md5("$ts$SECRET")
     val q =
@@ -67,10 +81,19 @@ class JmClient(
             .header("Accept", "application/json")
             .header("token", token)
             .header("tokenparam", "$ts,$APP_VERSION")
+            .apply {
+              jwtToken?.let { header("Authorization", "Bearer $it") }
+              avsCookie?.let { header("Cookie", "AVS=$it") }
+            }
             .GET()
             .build()
         val resp = httpClient().send(req, HttpResponse.BodyHandlers.ofString())
-        if (resp.statusCode() == 403 || resp.statusCode() == 401) {
+        if (resp.statusCode() == 401 && username.isNotBlank() && jwtToken == null) {
+          runCatching { login() }.onFailure { logger.warn("jm 登录失败: {}", it.message) }
+          lastError = IllegalStateException("需要登录（已尝试）")
+          continue
+        }
+        if (resp.statusCode() == 403) {
           lastError = IllegalStateException("$domain 返回 ${resp.statusCode()}")
           continue
         }
@@ -97,6 +120,40 @@ class JmClient(
       }
     }
     throw lastError ?: IllegalStateException("jm 没有可用域名")
+  }
+
+  /** 账号登录：POST /login（form），成功后缓存 jwttoken 与 AVS cookie。 */
+  @Synchronized
+  fun login() {
+    require(username.isNotBlank()) { "jm 未配置账号" }
+    val domain = current.ifBlank { domains.first() }
+    val ts = System.currentTimeMillis() / 1000
+    val token = md5("$ts$SECRET")
+    val form = "username=${URLEncoder.encode(username, Charsets.UTF_8)}&password=${URLEncoder.encode(password, Charsets.UTF_8)}"
+    val req =
+      HttpRequest
+        .newBuilder(URI.create("https://$domain/login"))
+        .timeout(Duration.ofSeconds(timeoutSeconds))
+        .header("User-Agent", UA)
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .header("token", token)
+        .header("tokenparam", "$ts,$APP_VERSION")
+        .POST(HttpRequest.BodyPublishers.ofString(form))
+        .build()
+    val resp = httpClient().send(req, HttpResponse.BodyHandlers.ofString())
+    val root = mapper.readTree(resp.body().removePrefix("\uFEFF"))
+    if (root.path("code").asInt() != 200) {
+      throw IllegalStateException("jm 登录失败：${root.path("errorMsg").asText("")}")
+    }
+    val dataNode = root.path("data")
+    val data = if (dataNode.isTextual) mapper.readTree(decrypt(ts, dataNode.asText())) else dataNode
+    val jwt = data.path("jwttoken").asText("")
+    val avs = data.path("memberInfo").path("s").asText("")
+    if (jwt.isBlank()) throw IllegalStateException("jm 登录未返回 jwttoken")
+    jwtToken = jwt
+    avsCookie = avs.takeIf { it.isNotBlank() }
+    logger.info("jm 登录成功（token 长度 {}）", jwt.length)
   }
 
   /** AES-256-ECB/PKCS5，密钥 = md5(ts+secret) 的 ASCII 字节。 */

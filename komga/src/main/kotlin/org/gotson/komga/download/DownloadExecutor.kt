@@ -50,6 +50,8 @@ class DownloadExecutor(
   // jm 图片 CDN 按区域下发，非 CN 出口拿不到图；默认直连
   @param:Value("\${komga.download.jm.image-proxy:}")
   private val jmImageProxy: String = "",
+  @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
+  private val defaultImgRootsRaw: String = "qy0.ru",
   @param:Value("\${komga.download.concurrency:2}")
   private val concurrency: Int,
   @param:Value("\${komga.download.timeout-seconds:60}")
@@ -277,10 +279,18 @@ class DownloadExecutor(
                   } else {
                     rotateHost(url, imgRoots, attempt)
                   }
+                // CUSTOM FORK: wnacg 的图床（wnimg*/qy0）对 Java 的 TLS 握手直接 RST，
+                // 但明文 HTTP 经代理可正常取图（服务端下载，无混合内容问题）。
+                val finalUrl =
+                  if (candidate.contains("wnimg") || candidate.contains("qy0")) {
+                    candidate.replaceFirst("https://", "http://")
+                  } else {
+                    candidate
+                  }
                 try {
                   val req =
                     HttpRequest
-                      .newBuilder(URI.create(candidate))
+                      .newBuilder(URI.create(finalUrl))
                       .timeout(Duration.ofSeconds(timeoutSeconds))
                       .header("User-Agent", UA)
                       .header("Referer", "https://www.wnacg.com/")
@@ -297,6 +307,7 @@ class DownloadExecutor(
                   else Thread.sleep(300L)
                 } catch (e: Exception) {
                   lastError = e
+                  logger.info("img attempt {} {} -> {}: {}", attempt, finalUrl.take(80), e.javaClass.simpleName, e.message?.take(60))
                   Thread.sleep(300L)
                 }
               }
@@ -425,8 +436,18 @@ class DownloadExecutor(
       if (source is org.gotson.komga.download.jm.JmSource) {
         source.coverUrls(comicId)
       } else {
-        listOfNotNull((runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String))
-          .map { if (it.startsWith("//")) "https:$it" else it }
+        buildList {
+          val raw = (runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String)
+          val absolute = raw?.let { if (it.startsWith("//")) "https:$it" else it }
+          absolute?.let { add(it) }
+          // wnacg 的封面在 t4.{根域} 上：原域名不可达时，换到国内可用的 wnimg*.cfd 族
+          if (sourceId == "wnacg" && absolute != null) {
+            val uri = URI.create(absolute)
+            val query = uri.rawQuery?.let { "?$it" } ?: ""
+            val roots = imgRoots.ifEmpty { listOf("wnimg2.cfd") }
+            roots.forEach { add("https://t4.$it${uri.rawPath}$query") }
+          }
+        }
       }
     for (url in candidates) {
       val got = runCatching { getBytes(url, proxy) }.getOrElse { null }
@@ -511,7 +532,11 @@ class DownloadExecutor(
       if (slash > 0) {
         val host = rest.substring(0, slash)
         val path = rest.substring(slash)
-        val roots = imgRoots.ifEmpty { listOf(host.substringAfter('.')) }
+        val roots =
+          imgRoots.ifEmpty {
+            defaultImgRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+              .ifEmpty { listOf(host.substringAfter('.')) }
+          }
         val root = roots[index % roots.size]
         val subDomain = listOf("img2", "img3", "img4", "img5")[index % 4]
         return "https://$subDomain.$root$path"
@@ -525,6 +550,10 @@ class DownloadExecutor(
     val builder =
       HttpClient
         .newBuilder()
+        // CUSTOM FORK: 部分国内 CDN 会重置 Java 的 HTTP/2/TLS1.3 握手
+        // （表现为 SSLHandshakeException，而 curl 用 TLS1.2 正常）
+        .version(HttpClient.Version.HTTP_1_1)
+        .sslContext(tls12Context())
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
     if (effectiveProxy.isNotBlank()) {
@@ -533,6 +562,10 @@ class DownloadExecutor(
     }
     return builder.build()
   }
+
+  /** 只启用 TLSv1.2 的 SSLContext（CDN 对 Java 的 TLS1.3 握手会 RST）。 */
+  private fun tls12Context(): javax.net.ssl.SSLContext =
+    javax.net.ssl.SSLContext.getInstance("TLSv1.2").apply { init(null, null, null) }
 
   companion object {
     private const val UA =

@@ -92,7 +92,7 @@ def fetch(url, use_auth, proxy=False):
     if proxy:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": PROXY, "http": PROXY}))
     req = urllib.request.Request(url, headers=headers)
-    with opener.open(req, timeout=40) as r:
+    with opener.open(req, timeout=15) as r:
         return r.read(), r.headers.get("Content-Type", "")
 
 
@@ -115,7 +115,9 @@ for row in claimed:
         continue
     tid, site, rel_path, cid, stored = parts
     key = hashlib.sha256(rel_path.encode()).hexdigest()[:16]
-    urls = candidates(site, stored) or [f"{API}/cover/{site}/{cid}"]
+    # 存量 URL 优先；都失败时用端点兜底（端点会走 detail/首图，能救回仍在线但换过图的作品）
+    # pica 存量 cover 指向的图片已被源站删除（解码 URL 也 404），直接走端点
+    urls = ([] if site == "pica" else candidates(site, stored)) + [f"{API}/cover/{site}/{cid}"]
     data = ctype = None
     for i, url in enumerate(urls):
         for use_proxy in (False, True):
@@ -142,8 +144,11 @@ for row in claimed:
         done_ids.append(tid)
         ok += 1
         if len(done_ids) >= 40:
+            vals = ",".join(f"('{k}')" for k in done_keys)
+            psql(f"insert into cover_keys(k) values {vals} on conflict do nothing")
             psql(f"update cover_tasks set state='done' where id in ({','.join(done_ids)})")
             done_ids.clear()
+            done_keys.clear()
     except Exception as e:
         fail += 1
         psql(f"update cover_tasks set state='failed', err='{str(e)[:100].replace(chr(39),'')}' where id={tid}")

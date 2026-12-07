@@ -101,11 +101,16 @@ source 1 ──< work 1 ──< volume
 | 2 | 回填：按 §6 规则从三套前缀表 + `archive_file` 生成 work/volume | 清空统一表重来 |
 | 3 | 切换读取：provider 改查统一表，旧表只读 | 切回旧查询（配置开关） |
 
-当前状态（2026-12-07）：阶段 0 ✅、阶段 2 ✅ 已执行。
+当前状态（2026-12-07）：阶段 0 ✅、阶段 2 ✅、阶段 3 ✅ 已执行，旧库已下线。
 
 ETL 结果：work 335,088 / volume 335,088 / archive_file 410,915 / archive_state 335,000
 标题覆盖：jm 42,037/42,125、pica 130,158/130,158、wnacg 162,788/162,805。
-已知缺口：多卷的章节级键源库没有，v1 按「一作品一卷」处理；新下载由下载器双写补齐。
+收尾结果：
+- archive_file 覆盖 414,828/414,830 本书（从 Komga BOOK 表回填，零 FUSE I/O）
+- 标签迁移：tag 146,463 / work_tag 1,515,202（旧 id → 新 id 映射）
+- 页数回填：292,724 卷（从 MEDIA 表）
+- 清理：komga_meta 已备份（312M）后删除，FDW/legacy schema 已移除
+- 中间态：wnacg 多卷的章节级键由 tools/backfill-series-titles.py 补齐
 
 ## 9. 验收
 

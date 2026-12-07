@@ -92,7 +92,8 @@ class DownloadExecutor(
       val descrambler = jmDescrambler(source, chapterId ?: comicId)
       val proxy = if (sourceId == "jm") jmImageProxy else null
       val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler)
-      val cbz = packOneshot(sourceId, comicId, files)
+      val bucket = bucketOfComic(source, comicId)
+      val cbz = packOneshot(sourceId, comicId, files, bucket)
       writeCoverMirror(cbz, files)
       val registered = register(cbz, files.size)
       val oneshotTitle = titleOf(runCatching { source.detail(comicId) }.getOrDefault(emptyMap()))
@@ -105,7 +106,7 @@ class DownloadExecutor(
           relPath = relPathOf(cbz),
           bytes = Files.size(cbz),
           layout = "oneshots",
-          bucket = bucketOf(comicId),
+          bucket = bucket,
           workTitle = oneshotTitle,
           volumeTitle = oneshotTitle,
           pageCount = files.size,
@@ -131,7 +132,8 @@ class DownloadExecutor(
     // 系列标题用**系列页的总标题**（detail(seriesId)），不是第一章的标题：
     // 章节标题通常带汉化组/版本后缀，拿来当系列名会把系列拆花。
     val seriesTitle = titleOf(runCatching { source.detail(seriesId) }.getOrDefault(emptyMap()))
-    val dir = Path.of(outputRoot, sourceId, "series", bucketOf(seriesId), seriesId)
+    val seriesBucket = bucketOf(seriesId, yearOf(runCatching { source.detail(seriesId) }.getOrNull()))
+    val dir = Path.of(outputRoot, sourceId, "series", seriesBucket, seriesId)
     Files.createDirectories(dir)
 
     var total = 0L
@@ -162,7 +164,7 @@ class DownloadExecutor(
                 relPath = relPathOf(target),
                 bytes = Files.size(target),
                 layout = "series",
-                bucket = bucketOf(seriesId),
+                bucket = seriesBucket,
                 workTitle = seriesTitle,
                 volumeTitle = ch.title.takeIf { it.isNotBlank() },
                 pageCount = files.size,
@@ -329,8 +331,9 @@ class DownloadExecutor(
     sourceId: String,
     comicId: String,
     files: List<Path>,
+    bucket: String,
   ): Path {
-    val dir = Path.of(outputRoot, sourceId, "oneshots", bucketOf(comicId))
+    val dir = Path.of(outputRoot, sourceId, "oneshots", bucket)
     Files.createDirectories(dir)
     val target = dir.resolve("$comicId.cbz")
     zipInto(files, target)
@@ -420,11 +423,30 @@ class DownloadExecutor(
     return null
   }
 
-  private fun bucketOf(comicId: String): String {
-    val id = comicId.toLongOrNull() ?: throw IllegalArgumentException("comicId 不是数字：$comicId")
-    val start = ((id - 1) / 50_000) * 50_000 + 1
-    return "%06d-%06d".format(start, start + 49_999)
+  /**
+   * 归档分桶：
+   *  - wnacg / jm：数字 id → 每 5 万一段（400001-450000）
+   *  - pica：24 位 hex，按**年份**分桶（2016），与存量布局一致
+   */
+  private fun bucketOf(
+    comicId: String,
+    year: Int? = null,
+  ): String {
+    val id = comicId.toLongOrNull()
+    if (id != null) {
+      val start = ((id - 1) / 50_000) * 50_000 + 1
+      return "%06d-%06d".format(start, start + 49_999)
+    }
+    return year?.toString() ?: "unknown"
   }
+
+  private fun yearOf(detail: Map<String, Any?>?): Int? =
+    (detail?.get("year") as? String)?.toIntOrNull() ?: (detail?.get("year") as? Number)?.toInt()
+
+  private fun bucketOfComic(
+    source: DownloadSource,
+    comicId: String,
+  ): String = bucketOf(comicId, yearOf(runCatching { source.detail(comicId) }.getOrNull()))
 
   private fun normalizeImageUrl(
     raw: String,

@@ -59,6 +59,8 @@ class PicaSource(
       "author" to comic.path("author").asText(""),
       "tags" to (comic.path("tags").map { it.asText() } + comic.path("categories").map { it.asText() }),
       "pages" to comic.path("pagesCount").asInt(0),
+      // 归档按年份分桶（pica/{oneshots|series}/{year}/…）
+      "year" to comic.path("created_at").asText("").take(4).takeIf { it.toIntOrNull() != null },
       "chapters" to comic.path("epsCount").asInt(0),
     )
   }

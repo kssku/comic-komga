@@ -36,6 +36,7 @@ class DownloadExecutor(
   private val libraryRepository: org.gotson.komga.domain.persistence.LibraryRepository,
   private val registerBookController: org.gotson.komga.interfaces.api.rest.RegisterBookController,
   private val mediaRepository: org.gotson.komga.domain.persistence.MediaRepository,
+  private val comicMetaWriter: ComicMetaWriter,
 
   @param:Value("\${komga.download.output-root:/content}")
   private val outputRoot: String,
@@ -86,6 +87,19 @@ class DownloadExecutor(
       val cbz = packOneshot(sourceId, comicId, files)
       writeCoverMirror(cbz, files)
       val registered = register(cbz, files.size)
+      comicMetaWriter.record(
+        ComicMetaWriter.Record(
+          site = sourceId,
+          comicId = comicId,
+          seq = 1,
+          relPath = relPathOf(cbz),
+          bytes = Files.size(cbz),
+          layout = "oneshots",
+          bucket = bucketOf(comicId),
+          title = titleOf(runCatching { source.detail(comicId) }.getOrDefault(emptyMap())),
+          pageCount = files.size,
+        ),
+      )
       logger.info("下载完成 source={} comic={} pages={} bytes={} -> {} ({})", sourceId, comicId, files.size, Files.size(cbz), cbz, registered)
       return Result(sourceId, comicId, chapterId, files.size, Files.size(cbz), cbz.toString(), registered)
     } finally {
@@ -122,6 +136,19 @@ class DownloadExecutor(
             zipInto(files, target)
             writeCoverMirror(target, files)
             register(target, files.size)
+            comicMetaWriter.record(
+              ComicMetaWriter.Record(
+                site = sourceId,
+                comicId = seriesId,
+                seq = idx + 1,
+                relPath = relPathOf(target),
+                bytes = Files.size(target),
+                layout = "series",
+                bucket = bucketOf(seriesId),
+                title = chapters.firstOrNull()?.title?.takeIf { it.isNotBlank() },
+                pageCount = files.size,
+              ),
+            )
             target
           } finally {
             tmp.toFile().deleteRecursively()
@@ -315,6 +342,23 @@ class DownloadExecutor(
     val tmp = dir.resolve("$key.$ext.part")
     Files.copy(first, tmp, StandardCopyOption.REPLACE_EXISTING)
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+  }
+
+  /** 相对 /content 的路径（archive_file.rel_path 口径） */
+  private fun relPathOf(p: Path): String =
+    Path.of(outputRoot).toAbsolutePath().normalize().relativize(p.toAbsolutePath().normalize()).toString()
+
+  /** 从详情 JSON 里递归找标题（wnacg 的字段层级不稳定） */
+  private fun titleOf(map: Map<String, Any?>): String? {
+    (map["title"] as? String)?.takeIf { it.isNotBlank() }?.let { return it }
+    (map["name"] as? String)?.takeIf { it.isNotBlank() }?.let { return it }
+    for (v in map.values) {
+      if (v is Map<*, *>) {
+        @Suppress("UNCHECKED_CAST")
+        titleOf(v as Map<String, Any?>)?.let { return it }
+      }
+    }
+    return null
   }
 
   private fun bucketOf(comicId: String): String {

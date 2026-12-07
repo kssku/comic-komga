@@ -52,6 +52,8 @@ class ComicMetaRepository(
   // CUSTOM FORK: 三源表搬进 Komga 自己的 PG 后，表放在独立 schema 里（comic_meta.*）。
   // 留空表示沿用原来的 public schema（外部库模式）。
   @param:Value("\${komga.comic-meta.db-schema:}") private val dbSchema: String = "",
+  // CUSTOM FORK: legacy = 三套前缀表；unified = comic_meta.work/volume/archive_file
+  @param:Value("\${komga.comic-meta.schema-mode:legacy}") private val schemaMode: String = "legacy",
   // CUSTOM FORK: TABLE NAME PREFIXES of the sources, comma-separated, or "*" for all known.
   // Multi-source is required for a library tree holding wnacg + jm + pica side by side:
   // numeric comic ids overlap heavily between wnacg and jm, so a single prefix silently
@@ -70,6 +72,9 @@ class ComicMetaRepository(
   // comic-meta row still need their embedded ComicInfo.xml.
   @param:Value("\${komga.comic-meta.authoritative:true}") private val authoritative: Boolean = true,
 ) : DisposableBean {
+  /** true 时走统一模型（comic_meta.work / volume / archive_file）。 */
+  private val unified: Boolean = schemaMode.equals("unified", ignoreCase = true)
+
   /** 表名前缀（schema 限定）；为空时保持 public. */
   private val schemaPrefix: String = if (dbSchema.isBlank()) "" else "$dbSchema."
 
@@ -310,7 +315,12 @@ class ComicMetaRepository(
     return try {
       synchronized(lock) {
         val conn = connection() ?: return null
-        val sql = "SELECT comic_id FROM ${schemaPrefix}archive_file WHERE site = ? AND rel_path = ? LIMIT 1"
+        val sql =
+          if (unified) {
+            "SELECT COALESCE(volume_id, work_id) FROM ${schemaPrefix}archive_file WHERE site = ? AND rel_path = ? LIMIT 1"
+          } else {
+            "SELECT comic_id FROM ${schemaPrefix}archive_file WHERE site = ? AND rel_path = ? LIMIT 1"
+          }
         conn.prepareStatement(sql).use { st ->
           st.queryTimeout = QUERY_TIMEOUT_SECONDS
           st.setString(1, prefix)
@@ -336,8 +346,8 @@ class ComicMetaRepository(
     return try {
       synchronized(lock) {
         val conn = connection() ?: return null
-        val (title, summary) = queryTitleAndSummary(conn, prefix, comicId)
-        val tags = queryTags(conn, prefix, comicId)
+        val (title, summary) = if (unified) queryTitleAndSummaryUnified(conn, prefix, comicId) else queryTitleAndSummary(conn, prefix, comicId)
+        val tags = if (unified) queryTagsUnified(conn, prefix, comicId) else queryTags(conn, prefix, comicId)
         // both queries completed without throwing: the connection is genuinely usable again,
         // so clear the failure latch and report recovery exactly once
         if (recoveryPending.compareAndSet(true, false)) {
@@ -528,6 +538,49 @@ class ComicMetaRepository(
     text = text.replace(Regex("[\\t\\x0B\\f\\r ]+"), " ")
     text = text.replace(Regex("\\n{3,}"), "\n\n")
     return text.trim().ifBlank { null }?.take(4000)
+  }
+
+  /** 统一模型：volume_id 或 work_id 都能查（调用方拿到的可能是任一个）。 */
+  private fun queryTitleAndSummaryUnified(conn: Connection, site: String, comicId: String): Pair<String?, String?> {
+    val sql =
+      """
+      SELECT COALESCE(NULLIF(v.title, ''), w.title) AS title,
+             NULLIF(btrim(COALESCE(v.title, w.summary, '')), '') AS summary
+        FROM ${schemaPrefix}volume v
+        LEFT JOIN ${schemaPrefix}work w ON w.site = v.site AND w.work_id = v.work_id
+       WHERE v.site = ? AND (v.volume_id = ? OR v.work_id = ?)
+       LIMIT 1
+      """.trimIndent()
+    conn.prepareStatement(sql).use { st ->
+      st.queryTimeout = QUERY_TIMEOUT_SECONDS
+      st.setString(1, site)
+      st.setString(2, comicId)
+      st.setString(3, comicId)
+      st.executeQuery().use { rs ->
+        if (!rs.next()) return null to null
+        return rs.getString(1) to rs.getString(2)
+      }
+    }
+  }
+
+  private fun queryTagsUnified(conn: Connection, site: String, comicId: String): Set<String> {
+    val sql =
+      """
+      SELECT t.name
+        FROM ${schemaPrefix}volume v
+        JOIN ${schemaPrefix}work_tag wt ON wt.site = v.site AND wt.work_id = v.work_id
+        JOIN ${schemaPrefix}tag t ON t.id = wt.tag_id
+       WHERE v.site = ? AND (v.volume_id = ? OR v.work_id = ?)
+      """.trimIndent()
+    val result = LinkedHashSet<String>()
+    conn.prepareStatement(sql).use { st ->
+      st.queryTimeout = QUERY_TIMEOUT_SECONDS
+      st.setString(1, site)
+      st.setString(2, comicId)
+      st.setString(3, comicId)
+      st.executeQuery().use { rs -> while (rs.next()) rs.getString(1)?.let { result.add(it) } }
+    }
+    return result
   }
 
   private fun queryTags(conn: Connection, prefix: String, comicId: String): Set<String> {

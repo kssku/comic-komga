@@ -87,16 +87,19 @@ class DownloadExecutor(
       val cbz = packOneshot(sourceId, comicId, files)
       writeCoverMirror(cbz, files)
       val registered = register(cbz, files.size)
+      val oneshotTitle = titleOf(runCatching { source.detail(comicId) }.getOrDefault(emptyMap()))
       comicMetaWriter.record(
         ComicMetaWriter.Record(
           site = sourceId,
-          comicId = comicId,
+          workId = comicId,
+          volumeId = comicId,
           seq = 1,
           relPath = relPathOf(cbz),
           bytes = Files.size(cbz),
           layout = "oneshots",
           bucket = bucketOf(comicId),
-          title = titleOf(runCatching { source.detail(comicId) }.getOrDefault(emptyMap())),
+          workTitle = oneshotTitle,
+          volumeTitle = oneshotTitle,
           pageCount = files.size,
         ),
       )
@@ -142,15 +145,17 @@ class DownloadExecutor(
             comicMetaWriter.record(
               ComicMetaWriter.Record(
                 site = sourceId,
-                comicId = seriesId,
+                workId = seriesId,
+                // 章节 id 我们下载时就知道，直接写进统一模型，多卷就有章节级键了
+                volumeId = ch.id,
                 seq = idx + 1,
                 relPath = relPathOf(target),
                 bytes = Files.size(target),
                 layout = "series",
                 bucket = bucketOf(seriesId),
-                title = seriesTitle,
-                // 系列级行的 page_count 没有意义（那是单卷页数），留空
-                pageCount = null,
+                workTitle = seriesTitle,
+                volumeTitle = ch.title.takeIf { it.isNotBlank() },
+                pageCount = files.size,
               ),
             )
             target

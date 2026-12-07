@@ -106,15 +106,23 @@ def parse_date(site: str, d: dict):
 
 
 TEAM_RE = re.compile(r"(汉化|漢化|翻译|翻譯|扫图|掃圖|修图|修圖|嵌字)")
+# 占位名/描述性串，不当作汉化组
+TEAM_PLACEHOLDER = {"不明", "匿名", "未知", "无", "沒", "不明（个人汉化）"}
+TEAM_BAD = re.compile(r"个人|個人|重嵌|整合|無修|无修|合作|汉化组合|漢化組合|感谢|感謝")
 
 
 def teams_for(site: str, d: dict) -> list:
     """汉化组：pica 有专门字段；wnacg 只能从标题括号/tags 里认（含「汉化/漢化/翻譯」的词）。"""
     if site == "pica":
         team = (d.get("chineseTeam") or "").strip()
-        if team and team not in ("未知", "無", "无", "暂无", "None", "null", "-"):
-            return [team]
-        return []
+        if not team:
+            return []
+        parts = []
+        for raw in re.split(r"[、,，+/＆&]", team):
+            name = raw.strip().strip("[]【】()（）").strip()
+            if 2 <= len(name) <= 30 and name not in TEAM_PLACEHOLDER and not TEAM_BAD.search(name):
+                parts.append(name)
+        return list(dict.fromkeys(parts))[:4]
     if site == "wnacg":
         out = []
         for m in re.finditer(r"[\[【]([^\]】]+)[\]】]", d.get("title") or ""):

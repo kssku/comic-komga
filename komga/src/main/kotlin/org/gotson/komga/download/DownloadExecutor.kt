@@ -97,7 +97,7 @@ class DownloadExecutor(
       val bucket = bucketOfComic(source, comicId)
       val cbz = packOneshot(sourceId, comicId, files, bucket)
       writeCoverMirror(cbz, files)
-      val registered = register(cbz, files.size)
+      val registered = register(cbz, files)
       val oneshotTitle = titleOf(runCatching { source.detail(comicId) }.getOrDefault(emptyMap()))
       comicMetaWriter.record(
         ComicMetaWriter.Record(
@@ -155,7 +155,7 @@ class DownloadExecutor(
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
-            register(target, files.size)
+            register(target, files)
             comicMetaWriter.record(
               ComicMetaWriter.Record(
                 site = sourceId,
@@ -168,7 +168,8 @@ class DownloadExecutor(
                 layout = "series",
                 bucket = seriesBucket,
                 workTitle = seriesTitle,
-                volumeTitle = ch.title.takeIf { it.isNotBlank() },
+                volumeTitle = ch.title.takeIf { it.isNotBlank() && !it.trim().matches(Regex("\\d+")) }
+                  ?: "第 ${idx + 1} 话",
                 pageCount = files.size,
               ),
             )
@@ -195,7 +196,7 @@ class DownloadExecutor(
   // ── 落盘后自动登记（复用 fork 的内部登记接口）───────────────
   private fun register(
     cbz: Path,
-    pageCount: Int,
+    pageFiles: List<Path>,
   ): String? =
     runCatching {
       val abs = cbz.toAbsolutePath().normalize()
@@ -232,14 +233,32 @@ class DownloadExecutor(
       resp.bookId?.let { id ->
         runCatching {
           mediaRepository.findByIdOrNull(id)?.let { media ->
-            val updated =
+            // CUSTOM FORK: 下载时页列表是已知的（文件就在手边），直接落库并把 media 置
+            // READY，新书第一次打开就不用再花 4-6 秒读 CD2 上的压缩包做分析。
+            val pages =
+              pageFiles.map { f ->
+                org.gotson.komga.domain.model.BookPage(
+                  fileName = f.fileName.toString(),
+                  mediaType =
+                    when (f.fileName.toString().substringAfterLast('.', "").lowercase()) {
+                      "png" -> "image/png"
+                      "webp" -> "image/webp"
+                      "gif" -> "image/gif"
+                      else -> "image/jpeg"
+                    },
+                  fileSize = runCatching { Files.size(f) }.getOrNull(),
+                )
+              }
+            mediaRepository.update(
               media.copy(
-                pageCount = pageCount,
+                status = org.gotson.komga.domain.model.Media.Status.READY,
+                pageCount = pages.size,
+                pages = pages,
                 mediaType = media.mediaType ?: "application/vnd.comicbook+zip",
-              )
-            mediaRepository.update(updated)
+              ),
+            )
           }
-        }.onFailure { logger.debug("页数写入失败 {}: {}", id, it.message) }
+        }.onFailure { logger.debug("页列表写入失败 {}: {}", id, it.message) }
       }
       // 登记只是建记录：media.status=UNKNOWN 时连封面任务都会抛 MediaNotReadyException。
       // 正确顺序是「先分析（读归档、定页数/状态）→ 再出封面」。

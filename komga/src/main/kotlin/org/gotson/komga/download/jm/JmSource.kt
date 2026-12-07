@@ -105,6 +105,17 @@ class JmSource(
     return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }
   }
 
+  /** 封面：图床不固定，从该作品首话的首图反推 host，再拼 /media/albums/{aid}.jpg */
+  fun coverUrl(albumId: String): String? = runCatching {
+    val album = client.get("/album", mapOf("id" to albumId))
+    val sid = album.path("series_id").asText("").ifBlank { albumId }
+    val firstEpisode = album.path("series").firstOrNull()?.path("id")?.asText()?.takeIf { it.isNotBlank() } ?: albumId
+    val read = client.get("/comic_read", mapOf("id" to firstEpisode))
+    val image = read.path("images").firstOrNull()?.path("image")?.asText("") ?: return null
+    val host = runCatching { java.net.URI.create(image).host }.getOrNull() ?: return null
+    "https://$host/media/albums/$sid.jpg"
+  }.getOrNull()
+
   @Suppress("unused")
   private fun JsonNode.blank(): Boolean = asText("").isBlank()
 }

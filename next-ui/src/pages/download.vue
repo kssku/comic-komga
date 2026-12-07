@@ -54,7 +54,7 @@
             lg="2"
           >
             <v-card variant="outlined" class="h-100 d-flex flex-column">
-              <v-img :src="doc.image" height="200" contain class="bg-surface-variant">
+              <v-img :src="coverUrl(doc)" height="200" contain class="bg-surface-variant">
                 <template #placeholder>
                   <div class="d-flex align-center justify-center h-100">
                     <v-icon>i-mdi:image-off</v-icon>
@@ -210,6 +210,11 @@ async function enqueue(doc: Doc) {
   } catch {
     toast('入队失败')
   }
+}
+
+// 封面统一走服务端代理（按源选出口，失败回退正文首图）
+function coverUrl(doc: Doc) {
+  return `${API}/cover/${source.value}/${doc.id}`
 }
 
 async function loadQueue() {

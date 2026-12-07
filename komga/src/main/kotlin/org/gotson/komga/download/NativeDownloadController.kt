@@ -31,6 +31,24 @@ class NativeDownloadController(
       DownloadSourceInfo(id = it.id, displayName = it.displayName, isCurrent = false, hasPublishPage = false)
     }
 
+  /**
+   * 封面代理：下载页/前端统一走这里，服务端按源的出口取图（含正文首图回退）。
+   * 带 1 小时缓存头，避免每次滚动都打源站。
+   */
+  @GetMapping("/cover/{sourceId}/{comicId}")
+  fun cover(
+    @PathVariable sourceId: String,
+    @PathVariable comicId: String,
+  ): org.springframework.http.ResponseEntity<ByteArray> {
+    val bytes = executor.fetchCover(sourceId, comicId, imgRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() })
+      ?: return org.springframework.http.ResponseEntity.notFound().build()
+    return org.springframework.http.ResponseEntity
+      .ok()
+      .header("Cache-Control", "public, max-age=3600")
+      .header("Content-Type", org.springframework.http.MediaType.IMAGE_JPEG_VALUE)
+      .body(bytes)
+  }
+
   /** 生成封面（用于补历史新书的封面；异步任务） */
   @PostMapping("/thumbnail/{bookId}")
   fun thumbnail(

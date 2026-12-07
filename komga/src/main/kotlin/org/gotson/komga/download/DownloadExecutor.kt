@@ -406,6 +406,57 @@ class DownloadExecutor(
     }
   }
 
+  /**
+   * 封面字节（服务端代取，避免「封面池直连、正文池走代理」的不一致）。
+   *
+   * 顺序：
+   *  1. 站点封面（wnacg 是 t4 缩略图池，路径 /data/t/...）；
+   *  2. 失败则回退**正文首图**（imgN 原图池，与下载完全同一出口）。
+   */
+  fun fetchCover(
+    sourceId: String,
+    comicId: String,
+    imgRoots: List<String>,
+  ): ByteArray? {
+    val source = sources.byId(sourceId) ?: return null
+    val proxy = if (sourceId == "jm") jmImageProxy else proxyUrl
+
+    val coverRaw =
+      if (source is org.gotson.komga.download.jm.JmSource) {
+        source.coverUrl(comicId)
+      } else {
+        (runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String)
+      }
+    if (!coverRaw.isNullOrBlank()) {
+      val url = if (coverRaw.startsWith("//")) "https:$coverRaw" else coverRaw
+      runCatching { getBytes(url, proxy) }.getOrNull()?.let { return it }
+    }
+
+    // 回退：正文首图（同一池/同一出口）
+    runCatching {
+      val first = source.pages(comicId, null).firstOrNull() ?: return null
+      val url = normalizeImageUrl(first, imgRoots, 0)
+      return getBytes(url, proxy)
+    }
+    return null
+  }
+
+  private fun getBytes(
+    url: String,
+    proxy: String,
+  ): ByteArray? {
+    val req =
+      HttpRequest
+        .newBuilder(URI.create(url))
+        .timeout(Duration.ofSeconds(timeoutSeconds))
+        .header("User-Agent", UA)
+        .header("Referer", "https://www.wnacg.com/")
+        .GET()
+        .build()
+    val resp = httpClient(proxy).send(req, HttpResponse.BodyHandlers.ofByteArray())
+    return if (resp.statusCode() in 200..299) resp.body() else null
+  }
+
   /** 相对 /content 的路径（archive_file.rel_path 口径） */
   private fun relPathOf(p: Path): String =
     Path.of(outputRoot).toAbsolutePath().normalize().relativize(p.toAbsolutePath().normalize()).toString()

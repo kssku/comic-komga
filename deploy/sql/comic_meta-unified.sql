@@ -89,7 +89,9 @@ CREATE TABLE IF NOT EXISTS comic_meta.volume_category (
 -- ── 归档：路径 ↔ 键（唯一权威）────────────────────────────────────
 CREATE TABLE IF NOT EXISTS comic_meta.archive_file (
   site       text NOT NULL,
-  volume_id  text NOT NULL,
+  work_id    text NOT NULL,
+  -- 多卷只有作品级键（archive_file 记录的是系列 id + seq），单卷时等于 work_id
+  volume_id  text,
   seq        int  NOT NULL DEFAULT 1,
   layout     text NOT NULL CHECK (layout IN ('oneshots', 'series')),
   bucket     text,
@@ -97,11 +99,14 @@ CREATE TABLE IF NOT EXISTS comic_meta.archive_file (
   rel_path   text NOT NULL,
   bytes      bigint,
   updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (site, volume_id, seq)
+  PRIMARY KEY (site, work_id, seq)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx__archive_file__path
   ON comic_meta.archive_file (site, rel_path);
+
+CREATE INDEX IF NOT EXISTS idx__archive_file__volume
+  ON comic_meta.archive_file (site, volume_id) WHERE volume_id IS NOT NULL;
 
 -- ── 归档状态 ─────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS comic_meta.archive_state (
@@ -128,5 +133,5 @@ SELECT a.site,
        w.cover,
        w.author
   FROM comic_meta.archive_file a
-  JOIN comic_meta.volume v ON v.site = a.site AND v.volume_id = a.volume_id
+  JOIN comic_meta.volume v ON v.site = a.site AND v.volume_id = COALESCE(a.volume_id, a.work_id)
   LEFT JOIN comic_meta.work w ON w.site = v.site AND w.work_id = v.work_id;

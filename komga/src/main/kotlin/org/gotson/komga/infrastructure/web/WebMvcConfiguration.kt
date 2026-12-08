@@ -55,6 +55,12 @@ class WebMvcConfiguration : WebMvcConfigurer {
   override fun addInterceptors(registry: InterceptorRegistry) {
     registry.addInterceptor(
       WebContentInterceptor().apply {
+        // CUSTOM FORK: 归档页面不可变，页面图片允许缓存 1 小时（放在 /api/** 之前，优先匹配）。
+        addCacheMapping(
+          CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate(),
+          "/api/v1/books/*/pages/*",
+          "/api/v1/books/*/pages/*/thumbnail",
+        )
         addCacheMapping(
           cachePrivate,
           "/api/**",

@@ -180,7 +180,9 @@ class CommonBookController(
               set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
             },
           ).contentType(getMediaTypeOrDefault(pageContent.mediaType))
-          .setNotModified(media)
+          // CUSTOM FORK: 页面缓存头统一由 WebMvcConfiguration 的拦截器按路径给出（1 小时），
+          // 这里不再写 Cache-Control，避免出现两个冲突的头。
+          .lastModified(getBookLastModified(media))
           .body(pageContent.bytes)
       } catch (_: IndexOutOfBoundsException) {
         throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Page number does not exist")

@@ -26,3 +26,14 @@
 - `deploy/sql/genres-extend-attribute.sql`
 - `deploy/sql/genres-remove-paoyou.sql`
 - 以上仅历史参考，**不要再跑**。
+
+## 类型词并入标签（2026-12-08）
+
+genres 清空后，把原类型映射（`genres-extend-plot.sql` + `genres-extend-attribute.sql`
+里的 68 对 tag→type）反向写成标签：
+
+- 有「强奸」的书补 `强暴` 标签；有「堕落」的补 `恶堕`；有「剧情向」的补 `剧情`…
+- `series_metadata_tag` 1,629,894 → **1,636,501** 行 / 55,779 词
+- 现在类型只以标签形态存在，不再有独立的类型字段
+
+脚本：`deploy/sql/types-to-tags.sql`

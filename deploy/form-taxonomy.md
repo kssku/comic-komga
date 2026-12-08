@@ -48,3 +48,19 @@
 | pica 歐美 | 欧美漫画 |
 | pica WEBTOON | 韩漫 |
 | pica Cosplay | Cosplay写真 |
+
+## 以后新增的书怎么套用
+
+```bash
+# 1) 建任务（幂等）
+psql -c "insert into form_crawl(site, work_id) select site, work_id from comic_meta.work where site='wnacg' on conflict do nothing"
+
+# 2) 抓源站分类（12~16 并发，可断点续跑）
+python3 deploy/tools/crawl-source-forms.py wnacg 16
+
+# 3) 等抓完，写给 series_metadata_tag（形式: 前缀）
+python3 deploy/tools/apply-form-tags.py wnacg
+```
+
+jm 需要 Komga 版本包含 detail 的 `category` 字段（本库已加）。
+pica 的分类在入库时已并入普通标签，可按需补成 `形式:` 标签。

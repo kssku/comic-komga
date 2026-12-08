@@ -1,0 +1,12 @@
+begin;
+create temp table gs as select id from series where book_count = 0;
+delete from book_metadata_aggregation_tag where series_id in (select id from gs);
+delete from book_metadata_aggregation where series_id in (select id from gs);
+delete from series_metadata_tag where series_id in (select id from gs);
+delete from series_metadata_genre where series_id in (select id from gs);
+delete from series_metadata where series_id in (select id from gs);
+delete from thumbnail_series where series_id in (select id from gs);
+delete from series where id in (select id from gs);
+commit;
+select '空系列 '||count(*) from series where book_count=0;
+select '系列总数 '||count(*) from series;

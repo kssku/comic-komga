@@ -93,7 +93,7 @@ class DownloadExecutor(
     try {
       val descrambler = jmDescrambler(source, chapterId ?: comicId)
       val proxy = if (sourceId == "jm") jmImageProxy else null
-      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler)
+      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId)
       val bucket = bucketOfComic(source, comicId)
       val cbz = packOneshot(sourceId, comicId, files, bucket)
       writeCoverMirror(cbz, files)
@@ -151,7 +151,7 @@ class DownloadExecutor(
           try {
             val descrambler = jmDescrambler(source, ch.id)
             val proxy = if (sourceId == "jm") jmImageProxy else null
-            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler)
+            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -278,10 +278,17 @@ class DownloadExecutor(
     tmp: Path,
     proxyOverride: String? = null,
     descrambler: ((Path, String) -> Unit)? = null,
+    sourceId: String = "",
   ): List<Path> {
     val proxy = proxyOverride ?: proxyUrl
     val client = httpClient(proxy)
-    val pool = Executors.newFixedThreadPool(concurrency)
+    // CUSTOM FORK: 按源给并发。pica 有 ~1 req/s 的 IP 限速，保持 2；
+    // wnacg/jm 的图床能吃 4 路并发，页面下载快一倍（每线程成功后再 sleep 150ms 限流）。
+    val workers = when (sourceId) {
+      "wnacg", "jm" -> maxOf(concurrency, 4)
+      else -> concurrency
+    }
+    val pool = Executors.newFixedThreadPool(workers)
     try {
       val futures =
         pages.mapIndexed { i, url ->

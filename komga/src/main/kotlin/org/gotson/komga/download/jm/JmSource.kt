@@ -66,6 +66,8 @@ class JmSource(
       "description" to data.path("description").asText(""),
       "author" to data.path("author").joinToString(", ") { it.asText() },
       "tags" to data.path("tags").map { it.asText() },
+      // 分类（同人/單本/短篇/韓漫…），供形式标签回填使用
+      "category" to data.path("category").path("title").asText(""),
       "seriesId" to data.path("series_id").asText(""),
       "pages" to data.path("total_photos").asInt(0),
       "adddt" to data.path("adddt").asText(""),

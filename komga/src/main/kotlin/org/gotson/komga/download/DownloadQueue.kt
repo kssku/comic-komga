@@ -89,6 +89,25 @@ class DownloadQueue(
     targetId: String,
     chapterId: String? = null,
   ): Job {
+    // CUSTOM FORK: 同一本书已有排队/执行中的任务时直接返回旧任务，避免重复下载。
+    runCatching {
+      val existing =
+        dsl
+          .select(DSL.field("id", String::class.java))
+          .from(t)
+          .where(
+            DSL.field("kind").eq(kind)
+              .and(DSL.field("source_id").eq(sourceId))
+              .and(DSL.field("target_id").eq(targetId))
+              .and(
+                if (chapterId == null) DSL.field("chapter_id").isNull
+                else DSL.field("chapter_id").eq(chapterId),
+              )
+              .and(DSL.field("state").`in`(State.Queued.name, State.Running.name)),
+          ).limit(1)
+          .fetchOne()
+      if (existing != null) return load(existing.value1())!!
+    }
     val id = UUID.randomUUID().toString().replace("-", "").substring(0, 12)
     dsl
       .insertInto(t)

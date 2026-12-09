@@ -129,6 +129,11 @@
         <v-chip size="x-small" color="success" variant="tonal">完成 {{ stats.done }}</v-chip>
         <v-chip size="x-small" color="error" variant="tonal">失败 {{ stats.failed }}</v-chip>
         <v-spacer />
+        <v-btn-toggle v-model="filter" mandatory density="compact" variant="outlined" divided>
+          <v-btn value="all" size="small">全部</v-btn>
+          <v-btn value="Running" size="small">下载中</v-btn>
+          <v-btn value="Failed" size="small">失败</v-btn>
+        </v-btn-toggle>
         <v-btn size="small" variant="text" @click="loadQueue">刷新</v-btn>
       </v-card-title>
       <v-table density="comfortable">
@@ -144,7 +149,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="job in jobs" :key="job.id">
+          <tr v-for="job in filteredJobs" :key="job.id">
             <td style="min-width: 104px">
               <v-chip size="small" :color="stateColor(job.state)" variant="tonal">
                 {{ stateLabel(job.state) }}
@@ -158,7 +163,10 @@
               />
             </td>
             <td>{{ job.kind === 'series' ? '系列' : '单本' }}</td>
-            <td>{{ job.sourceId }} / {{ job.targetId }}</td>
+            <td style="max-width: 320px">
+              <div class="text-body-2 text-truncate">{{ job.title || job.targetId }}</div>
+              <div class="text-caption text-medium-emphasis">{{ job.sourceId }} · {{ job.targetId }}</div>
+            </td>
             <td>{{ job.pages || '' }}</td>
             <td>{{ job.bytes ? (job.bytes / 1048576).toFixed(1) + ' MB' : '' }}</td>
             <td class="text-caption">{{ (job.message || '').substring(0, 60) }}</td>
@@ -177,8 +185,10 @@
               </v-btn>
             </td>
           </tr>
-          <tr v-if="!jobs.length">
-            <td colspan="7" class="text-caption text-medium-emphasis">队列为空</td>
+          <tr v-if="!filteredJobs.length">
+            <td colspan="7" class="text-caption text-medium-emphasis">
+              {{ filter === 'all' ? '队列为空' : '没有符合条件的任务' }}
+            </td>
           </tr>
         </tbody>
       </v-table>
@@ -209,6 +219,7 @@ interface Job {
   sourceId: string
   targetId: string
   state: string
+  title?: string
   pages?: number
   bytes?: number
   message?: string
@@ -219,9 +230,13 @@ const sources = ref([{ id: 'wnacg', displayName: '绅士漫画（wnacg）' }])
 const keyword = ref('')
 const docs = ref<Doc[]>([])
 const page = ref(1)
+const filter = ref<'all' | 'Running' | 'Failed'>('all')
 const hasMore = ref(false)
 const jobs = ref<Job[]>([])
 const resultInfo = ref('')
+const filteredJobs = computed(() =>
+  filter.value === 'all' ? jobs.value : jobs.value.filter((j) => j.state === filter.value),
+)
 const stats = computed(() => ({
   running: jobs.value.filter((j) => j.state === 'Running').length,
   queued: jobs.value.filter((j) => j.state === 'Queued').length,

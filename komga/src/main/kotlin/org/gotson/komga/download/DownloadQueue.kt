@@ -43,6 +43,7 @@ class DownloadQueue(
     val pages: Int = 0,
     val bytes: Long = 0,
     val path: String? = null,
+    val title: String? = null,
     val createdAt: Instant? = null,
     val startedAt: Instant? = null,
     val finishedAt: Instant? = null,
@@ -135,14 +136,38 @@ class DownloadQueue(
     return load(id)!!
   }
 
-  fun list(limit: Int = 50): List<Job> =
-    dsl
-      .select()
-      .from(t)
-      .orderBy(DSL.field("created_at").desc())
-      .limit(limit)
-      .fetch()
-      .map { it.toJob() }
+  fun list(limit: Int = 50): List<Job> {
+    val jobs =
+      dsl
+        .select()
+        .from(t)
+        .orderBy(DSL.field("created_at").desc())
+        .limit(limit)
+        .fetch()
+        .map { it.toJob() }
+    if (jobs.isEmpty()) return jobs
+    // CUSTOM FORK: 队列里显示书名，按 (site, work_id) 从统一元数据批量取
+    val titles = runCatching { titlesFor(jobs) }.getOrDefault(emptyMap())
+    return jobs.map { it.copy(title = titles["${it.sourceId}\u0000${it.targetId}"]) }
+  }
+
+  private fun titlesFor(jobs: List<Job>): Map<String, String?> {
+    val work = DSL.table(DSL.name("comic_meta", "work"))
+    val out = mutableMapOf<String, String?>()
+    jobs.groupBy { it.sourceId }.forEach { (site, list) ->
+      val ids = list.map { it.targetId }.distinct()
+      dsl
+        .select(DSL.field("work_id"), DSL.field("title"))
+        .from(work)
+        .where(DSL.field("site").eq(site).and(DSL.field("work_id").`in`(ids)))
+        .fetch()
+        .forEach { r ->
+          out["$site\u0000${r.get(DSL.field("work_id"), String::class.java)}"] =
+            r.get(DSL.field("title"), String::class.java)
+        }
+    }
+    return out
+  }
 
   fun cancel(id: String): Boolean =
     dsl

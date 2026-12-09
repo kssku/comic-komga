@@ -88,6 +88,15 @@
                   >
                     生肉
                   </v-chip>
+                  <v-chip
+                    v-if="doc.downloaded"
+                    size="x-small"
+                    color="success"
+                    variant="flat"
+                    class="mr-1"
+                  >
+                    已下载
+                  </v-chip>
                   {{ doc.category }}<span v-if="doc.pages"> · {{ doc.pages }} 页</span>
                 </div>
               </v-card-text>
@@ -97,10 +106,10 @@
                   size="small"
                   color="primary"
                   variant="flat"
-                  :disabled="doc.queued"
+                  :disabled="doc.queued || doc.downloaded"
                   @click="enqueue(doc)"
                 >
-                  {{ doc.queued ? '已入队' : (doc.isSeries ? '下载系列' : '下载') }}
+                  {{ doc.downloaded ? '已下载' : (doc.queued ? '已入队' : (doc.isSeries ? '下载系列' : '下载')) }}
                 </v-btn>
               </v-card-actions>
             </v-card>
@@ -166,6 +175,7 @@ interface Doc {
   isSeries?: boolean
   chinese?: boolean
   queued?: boolean
+  downloaded?: boolean
 }
 
 interface Job {

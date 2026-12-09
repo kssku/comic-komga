@@ -65,6 +65,29 @@ class ComicMetaWriter(
     }.getOrDefault(false)
   }
 
+  /** 一批 work_id 里哪些已经下载过（用于搜索结果打「已下载」标记）。 */
+  fun existingWorkIds(
+    site: String,
+    ids: Collection<String>,
+  ): Set<String> {
+    if (!enabled || dbUrl.isBlank() || ids.isEmpty()) return emptySet()
+    return runCatching {
+      connection().use { conn ->
+        val inClause = ids.joinToString(",") { "?" }
+        conn.prepareStatement(
+          "SELECT DISTINCT work_id FROM ${schema}archive_file WHERE site=? AND work_id IN ($inClause)",
+        ).use { st ->
+          st.setString(1, site)
+          ids.forEachIndexed { i, id -> st.setString(i + 2, id) }
+          val rs = st.executeQuery()
+          val out = mutableSetOf<String>()
+          while (rs.next()) out += rs.getString(1)
+          out
+        }
+      }
+    }.getOrDefault(emptySet())
+  }
+
   fun record(r: Record) {
     if (!enabled || dbUrl.isBlank()) return
     runCatching {

@@ -22,6 +22,7 @@ class NativeDownloadController(
   private val queue: DownloadQueue,
   private val taskEmitter: org.gotson.komga.application.tasks.TaskEmitter,
   private val bookRepository: org.gotson.komga.domain.persistence.BookRepository,
+  private val comicMetaWriter: ComicMetaWriter,
   @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
   private val imgRootsRaw: String,
 ) {
@@ -120,7 +121,10 @@ class NativeDownloadController(
     var processed = docs
     if (chineseOnly) processed = processed.filter { it["chinese"] == true }
     if (preferChinese) processed = processed.sortedByDescending { it["chinese"] == true }
-    return result + ("docs" to processed) + ("chineseFiltered" to docs.count { it["chinese"] == true })
+    // CUSTOM FORK: 已下载过的书打标记，前端不再提供下载按钮
+    val downloaded = comicMetaWriter.existingWorkIds(sourceId, processed.mapNotNull { it["id"]?.toString() })
+    val flagged = processed.map { it + ("downloaded" to (it["id"]?.toString() in downloaded)) }
+    return result + ("docs" to flagged) + ("chineseFiltered" to docs.count { it["chinese"] == true })
   }
 
   @GetMapping("/detail/{sourceId}/{comicId}")

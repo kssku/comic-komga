@@ -115,12 +115,19 @@
             </v-card>
           </v-col>
         </v-row>
+        <div v-if="hasMore" class="text-center mt-3">
+          <v-btn variant="text" :loading="searching" @click="loadMore">加载更多</v-btn>
+        </div>
       </v-card-text>
     </v-card>
 
     <v-card variant="outlined">
-      <v-card-title class="d-flex align-center">
+      <v-card-title class="d-flex align-center flex-wrap ga-2">
         <span class="text-subtitle-1">队列</span>
+        <v-chip size="x-small" color="warning" variant="tonal">下载中 {{ stats.running }}</v-chip>
+        <v-chip size="x-small" variant="tonal">排队 {{ stats.queued }}</v-chip>
+        <v-chip size="x-small" color="success" variant="tonal">完成 {{ stats.done }}</v-chip>
+        <v-chip size="x-small" color="error" variant="tonal">失败 {{ stats.failed }}</v-chip>
         <v-spacer />
         <v-btn size="small" variant="text" @click="loadQueue">刷新</v-btn>
       </v-card-title>
@@ -138,8 +145,17 @@
         </thead>
         <tbody>
           <tr v-for="job in jobs" :key="job.id">
-            <td>
-              <v-chip size="small" :color="stateColor(job.state)" variant="tonal">{{ job.state }}</v-chip>
+            <td style="min-width: 104px">
+              <v-chip size="small" :color="stateColor(job.state)" variant="tonal">
+                {{ stateLabel(job.state) }}
+              </v-chip>
+              <v-progress-linear
+                v-if="job.state === 'Running'"
+                indeterminate
+                color="warning"
+                height="3"
+                class="mt-1"
+              />
             </td>
             <td>{{ job.kind === 'series' ? '系列' : '单本' }}</td>
             <td>{{ job.sourceId }} / {{ job.targetId }}</td>
@@ -149,6 +165,15 @@
             <td>
               <v-btn v-if="job.state === 'Queued'" size="small" variant="text" @click="cancel(job)">
                 取消
+              </v-btn>
+              <v-btn
+                v-if="job.state === 'Failed'"
+                size="small"
+                variant="text"
+                color="primary"
+                @click="retry(job)"
+              >
+                重试
               </v-btn>
             </td>
           </tr>
@@ -193,8 +218,16 @@ const source = ref('wnacg')
 const sources = ref([{ id: 'wnacg', displayName: '绅士漫画（wnacg）' }])
 const keyword = ref('')
 const docs = ref<Doc[]>([])
+const page = ref(1)
+const hasMore = ref(false)
 const jobs = ref<Job[]>([])
 const resultInfo = ref('')
+const stats = computed(() => ({
+  running: jobs.value.filter((j) => j.state === 'Running').length,
+  queued: jobs.value.filter((j) => j.state === 'Queued').length,
+  done: jobs.value.filter((j) => j.state === 'Done').length,
+  failed: jobs.value.filter((j) => j.state === 'Failed').length,
+}))
 const searching = ref(false)
 const chineseOnly = ref(true)
 const snackbar = ref(false)
@@ -217,19 +250,47 @@ async function loadSources() {
   }
 }
 
+async function fetchPage(p: number) {
+  const data = await jsonFetch<{ total?: number; docs?: Doc[] }>(
+    `${API}/search/${source.value}?keyword=${encodeURIComponent(keyword.value)}&page=${p}` +
+      `&chineseOnly=${chineseOnly.value}&preferChinese=true`,
+  )
+  const list = (data.docs || []).map((d) => ({ ...d, queued: false }))
+  return { docs: list, total: data.total || 0 }
+}
+
 async function search() {
   if (!keyword.value.trim()) return
+  page.value = 1
   searching.value = true
   resultInfo.value = '搜索中…'
   try {
-    const data = await jsonFetch<{ total?: number; docs?: Doc[] }>(
-      `${API}/search/${source.value}?keyword=${encodeURIComponent(keyword.value)}&page=1` +
-        `&chineseOnly=${chineseOnly.value}&preferChinese=true`,
-    )
-    docs.value = (data.docs || []).map((d) => ({ ...d, queued: false }))
+    const data = await fetchPage(1)
+    docs.value = data.docs
+    hasMore.value = data.docs.length >= 20
     resultInfo.value = data.total ? `共 ${data.total} 条` : '无结果'
   } catch {
     resultInfo.value = '搜索失败'
+  } finally {
+    searching.value = false
+  }
+}
+
+async function loadMore() {
+  if (!keyword.value.trim()) return
+  searching.value = true
+  try {
+    const next = page.value + 1
+    const data = await fetchPage(next)
+    if (!data.docs.length) {
+      hasMore.value = false
+      return
+    }
+    page.value = next
+    docs.value = [...docs.value, ...data.docs]
+    hasMore.value = data.docs.length >= 20
+  } catch {
+    toast('加载失败')
   } finally {
     searching.value = false
   }
@@ -262,9 +323,28 @@ async function loadQueue() {
   }
 }
 
+async function retry(job: Job) {
+  try {
+    await fetch(`${API}/queue/${job.id}/retry`, { method: 'POST', credentials: 'same-origin' })
+    toast('已重新排队')
+    await loadQueue()
+  } catch {
+    toast('重试失败')
+  }
+}
+
 async function cancel(job: Job) {
   await fetch(`${API}/queue/${job.id}/cancel`, { method: 'POST', credentials: 'same-origin' })
   await loadQueue()
+}
+
+function stateLabel(state: string) {
+  if (state === 'Done') return '完成'
+  if (state === 'Failed') return '失败'
+  if (state === 'Running') return '下载中'
+  if (state === 'Queued') return '排队中'
+  if (state === 'Cancelled') return '已取消'
+  return state
 }
 
 function stateColor(state: string) {

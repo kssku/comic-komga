@@ -82,6 +82,11 @@ class NativeDownloadController(
   @GetMapping("/queue")
   fun queue(): List<DownloadQueue.Job> = queue.list()
 
+  @PostMapping("/queue/{jobId}/retry")
+  fun retry(
+    @PathVariable jobId: String,
+  ): Map<String, Any?> = mapOf("retried" to queue.retry(jobId))
+
   @PostMapping("/queue/{jobId}/cancel")
   fun cancel(
     @PathVariable jobId: String,

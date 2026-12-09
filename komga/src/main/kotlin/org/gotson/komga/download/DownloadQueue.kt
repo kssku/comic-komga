@@ -152,6 +152,21 @@ class DownloadQueue(
       .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Queued.name)))
       .execute() > 0
 
+  /** 把失败的任务重新放回队列。 */
+  fun retry(id: String): Boolean {
+    val ok =
+      dsl
+        .update(t)
+        .set(DSL.field("state", String::class.java), State.Queued.name)
+        .set(DSL.field("message", String::class.java), null as String?)
+        .set(DSL.field("started_at", LocalDateTime::class.java), null as LocalDateTime?)
+        .set(DSL.field("finished_at", LocalDateTime::class.java), null as LocalDateTime?)
+        .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Failed.name)))
+        .execute() > 0
+    if (ok) pending.put(id)
+    return ok
+  }
+
   private fun load(id: String): Job? =
     dsl.select().from(t).where(DSL.field("id").eq(id)).fetchOne()?.toJob()
 

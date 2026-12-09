@@ -294,7 +294,7 @@ class DownloadExecutor(
     // CUSTOM FORK: 按源给并发。pica 有 ~1 req/s 的 IP 限速，保持 2；
     // wnacg/jm 的图床能吃 4 路并发，页面下载快一倍（每线程成功后再 sleep 150ms 限流）。
     val workers = when (sourceId) {
-      "wnacg", "jm" -> maxOf(concurrency, 4)
+      "wnacg", "jm" -> maxOf(concurrency, 6)
       else -> concurrency
     }
     val pool = Executors.newFixedThreadPool(workers)

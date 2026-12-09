@@ -5,6 +5,7 @@ import jakarta.annotation.PreDestroy
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.time.Instant
 import java.time.LocalDateTime
@@ -24,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DownloadQueue(
   private val executor: DownloadExecutor,
   private val dsl: DSLContext,
+  // CUSTOM FORK: 同时跑几个下载任务（每个任务内部还有 4 路页面并发）
+  @param:Value("\${komga.download.queue-workers:2}") private val queueWorkers: Int = 2,
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -47,7 +50,9 @@ class DownloadQueue(
 
   private val pending = LinkedBlockingQueue<String>()
   private val running = AtomicBoolean(true)
-  private var worker: Thread? = null
+  private val workers = mutableListOf<Thread>()
+  // 同一源站同时最多几个任务：pica 有 ~1 req/s 的 IP 限速，串行；其它 2 个
+  private val sourceSlots = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Semaphore>()
 
   private val t = DSL.table(DSL.name("download_job"))
 
@@ -65,22 +70,30 @@ class DownloadQueue(
         .forEach { pending.put(it.value1()) }
     }.onFailure { logger.warn("下载队列恢复失败: {}", it.message) }
 
-    worker =
-      Thread({
-        while (running.get()) {
-          val id = runCatching { pending.take() }.getOrNull() ?: continue
-          runJob(id)
+    repeat(queueWorkers.coerceAtLeast(1)) { i ->
+      val th =
+        Thread({
+          while (running.get()) {
+            val id = runCatching { pending.take() }.getOrNull() ?: continue
+            runJob(id)
+          }
+        }, "komga-download-queue-$i").apply {
+          isDaemon = true
+          start()
         }
-      }, "komga-download-queue").apply {
-        isDaemon = true
-        start()
-      }
+      workers += th
+    }
   }
+
+  private fun slotFor(sourceId: String) =
+    sourceSlots.computeIfAbsent(sourceId) {
+      java.util.concurrent.Semaphore(if (it == "pica") 1 else 2)
+    }
 
   @PreDestroy
   fun stop() {
     running.set(false)
-    worker?.interrupt()
+    workers.forEach { it.interrupt() }
   }
 
   fun submit(
@@ -145,8 +158,14 @@ class DownloadQueue(
   private fun runJob(id: String) {
     val job = load(id) ?: return
     if (job.state != State.Queued) return
-    update(id, State.Running, startedAt = LocalDateTime.now())
+    val slot = slotFor(job.sourceId)
+    slot.acquire()
     try {
+      // 拿到槽位后再确认一次，避免同一任务被两个 worker 抢到
+      val fresh = load(id) ?: return
+      if (fresh.state != State.Queued) return
+      update(id, State.Running, startedAt = LocalDateTime.now())
+      try {
       if (job.kind == "series") {
         val result = executor.fetchSeries(job.sourceId, job.targetId)
         update(
@@ -170,9 +189,12 @@ class DownloadQueue(
           finishedAt = LocalDateTime.now(),
         )
       }
-    } catch (e: Exception) {
-      logger.warn("下载任务失败 {}: {}", id, e.message)
-      update(id, State.Failed, message = e.message, finishedAt = LocalDateTime.now())
+      } catch (e: Exception) {
+        logger.warn("下载任务失败 {}: {}", id, e.message)
+        update(id, State.Failed, message = e.message, finishedAt = LocalDateTime.now())
+      }
+    } finally {
+      slot.release()
     }
   }
 

@@ -177,6 +177,13 @@ class DownloadQueue(
       .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Queued.name)))
       .execute() > 0
 
+  /** 清掉指定状态的已完成任务，返回删除条数。 */
+  fun cleanup(states: List<String>): Int =
+    dsl
+      .deleteFrom(t)
+      .where(DSL.field("state").`in`(states))
+      .execute()
+
   /** 把失败的任务重新放回队列。 */
   fun retry(id: String): Boolean {
     val ok =

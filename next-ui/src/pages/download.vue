@@ -134,6 +134,8 @@
           <v-btn value="Running" size="small">下载中</v-btn>
           <v-btn value="Failed" size="small">失败</v-btn>
         </v-btn-toggle>
+        <v-btn size="small" variant="text" @click="cleanup('Done')">清空完成</v-btn>
+        <v-btn size="small" variant="text" @click="cleanup('Failed,Cancelled')">清空失败</v-btn>
         <v-btn size="small" variant="text" @click="loadQueue">刷新</v-btn>
       </v-card-title>
       <v-table density="comfortable">
@@ -335,6 +337,20 @@ async function loadQueue() {
     jobs.value = await jsonFetch<Job[]>(`${API}/queue`)
   } catch {
     // 忽略轮询失败
+  }
+}
+
+async function cleanup(state: string) {
+  try {
+    const res = await fetch(`${API}/queue/cleanup?state=${encodeURIComponent(state)}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    })
+    const data = (await res.json()) as { deleted?: number }
+    toast(`已清掉 ${data.deleted ?? 0} 条`)
+    await loadQueue()
+  } catch {
+    toast('清理失败')
   }
 }
 

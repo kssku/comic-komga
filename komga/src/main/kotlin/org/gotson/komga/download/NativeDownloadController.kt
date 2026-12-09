@@ -82,6 +82,14 @@ class NativeDownloadController(
   @GetMapping("/queue")
   fun queue(): List<DownloadQueue.Job> = queue.list()
 
+  @PostMapping("/queue/cleanup")
+  fun cleanup(
+    @RequestParam(defaultValue = "Done") state: String,
+  ): Map<String, Any?> {
+    val states = state.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    return mapOf("deleted" to queue.cleanup(states))
+  }
+
   @PostMapping("/queue/{jobId}/retry")
   fun retry(
     @PathVariable jobId: String,

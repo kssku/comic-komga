@@ -40,6 +40,31 @@ class ComicMetaWriter(
     val pageCount: Int? = null,
   )
 
+  /** 这本书是否已经下载过（archive_file 有记录）。volumeId 传 null 表示查 work 级。 */
+  fun exists(
+    site: String,
+    workId: String,
+    volumeId: String?,
+  ): Boolean {
+    if (!enabled || dbUrl.isBlank()) return false
+    return runCatching {
+      connection().use { conn ->
+        val sql =
+          if (volumeId == null) {
+            "SELECT 1 FROM ${schema}archive_file WHERE site=? AND work_id=? AND volume_id IS NULL LIMIT 1"
+          } else {
+            "SELECT 1 FROM ${schema}archive_file WHERE site=? AND work_id=? AND volume_id=? LIMIT 1"
+          }
+        conn.prepareStatement(sql).use { st ->
+          st.setString(1, site)
+          st.setString(2, workId)
+          if (volumeId != null) st.setString(3, volumeId)
+          st.executeQuery().next()
+        }
+      }
+    }.getOrDefault(false)
+  }
+
   fun record(r: Record) {
     if (!enabled || dbUrl.isBlank()) return
     runCatching {

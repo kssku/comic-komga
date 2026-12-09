@@ -86,6 +86,11 @@ class DownloadExecutor(
     imgRoots: List<String> = emptyList(),
   ): Result {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
+    // CUSTOM FORK: 已下载过的书直接跳过，避免重复占用带宽与重复登记。
+    if (chapterId == null && comicMetaWriter.exists(sourceId, comicId, comicId)) {
+      logger.info("已下载过，跳过 {} {}", sourceId, comicId)
+      return Result(sourceId, comicId, null, 0, 0, null, "已存在，跳过")
+    }
     val pages = source.pages(comicId, chapterId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
     if (pages.isEmpty()) throw IllegalStateException("没有取到图片列表")
 
@@ -143,6 +148,10 @@ class DownloadExecutor(
     val failures = mutableListOf<String>()
 
     chapters.forEachIndexed { idx, ch ->
+      if (comicMetaWriter.exists(sourceId, seriesId, ch.id)) {
+        logger.info("章节已存在，跳过 {}/{} {}", idx + 1, chapters.size, ch.id)
+        return@forEachIndexed
+      }
       val result =
         runCatching {
           val pages = source.pages(ch.id, seriesId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }

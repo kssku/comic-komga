@@ -3,6 +3,7 @@ package org.gotson.komga.download.wnacg
 import com.fasterxml.jackson.databind.JsonNode
 import org.gotson.komga.download.DownloadChapter
 import org.gotson.komga.download.DownloadSource
+import org.springframework.beans.factory.annotation.Value
 
 /**
  * wnacg 源（Kotlin 原生实现，M1 阶段）。
@@ -12,6 +13,10 @@ import org.gotson.komga.download.DownloadSource
  */
 class WnacgSource(
   private val client: WnacgClient,
+  // CUSTOM FORK: 图床切 Cloudflare 后，API 给的 wnacg.download 无解析；
+  // 改由本机取图服务解析网页版（wncomics.shop）拿 host 绑定签名的有效图链。
+  @param:Value("\${komga.download.wnacg.pages-proxy:http://192.168.31.154:8899/wnacg/pages?aid=}")
+  private val pagesProxy: String = "",
 ) : DownloadSource {
   override val id: String = "wnacg"
   override val displayName: String = "绅士漫画"
@@ -89,6 +94,10 @@ class WnacgSource(
     comicId: String,
     chapterId: String?,
   ): List<String> {
+    runCatching { webPages(comicId) }
+      .getOrNull()
+      ?.takeIf { it.isNotEmpty() }
+      ?.let { return it }
     val data = client.pages(comicId, chapterId)
     // 站点形状：data.pages = [{url: "..."}]（不是字符串数组）
     val pages = data.path("pages")
@@ -100,6 +109,25 @@ class WnacgSource(
         .filter { it.isNotBlank() && !it.endsWith("shoucang.jpg") }
     }
     throw IllegalStateException("wnacg pages 响应没有 pages 数组：${data.toString().take(200)}")
+  }
+
+  /** 走本机取图服务解析网页版图链（一次请求返回整本图片 URL）。 */
+  private fun webPages(comicId: String): List<String> {
+    if (pagesProxy.isBlank()) return emptyList()
+    val client =
+      java.net.http.HttpClient
+        .newBuilder()
+        .connectTimeout(java.time.Duration.ofSeconds(10))
+        .build()
+    val req =
+      java.net.http.HttpRequest
+        .newBuilder(java.net.URI.create(pagesProxy + comicId))
+        .timeout(java.time.Duration.ofSeconds(180))
+        .GET()
+        .build()
+    val body = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString()).body()
+    val node = com.fasterxml.jackson.databind.ObjectMapper().readTree(body)
+    return node.path("pages").mapNotNull { if (it.isTextual) it.asText() else null }.filter { it.isNotBlank() }
   }
 
   private fun withCode(data: JsonNode): JsonNode = data

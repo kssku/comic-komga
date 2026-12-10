@@ -45,6 +45,9 @@ class DownloadExecutor(
   private val outputRoot: String,
   @param:Value("\${komga.download.covers-root:/covers}")
   private val coversRoot: String,
+  // CUSTOM FORK: wnacg 图床的 TLS 指纹会拒掉 JVM 客户端，改由本机取图服务代取
+  @param:Value("\${komga.download.wnacg.fetch-proxy:http://192.168.31.154:8899/fetch?u=}")
+  private val wnacgFetchProxy: String = "",
   @param:Value("\${komga.download.proxy:}")
   private val proxyUrl: String,
   // jm 图片 CDN 按区域下发，非 CN 出口拿不到图；默认直连
@@ -290,11 +293,14 @@ class DownloadExecutor(
     sourceId: String = "",
   ): List<Path> {
     val proxy = proxyOverride ?: proxyUrl
-    val client = httpClient(proxy)
+    // wnacg 走本机取图服务时，helper 请求必须**直连**（经代理会 502/超时）
+    val useHelper = sourceId == "wnacg" && wnacgFetchProxy.isNotBlank()
+    val client = httpClient(if (useHelper) "" else proxy)
     // CUSTOM FORK: 按源给并发。pica 有 ~1 req/s 的 IP 限速，保持 2；
     // wnacg/jm 的图床能吃 4 路并发，页面下载快一倍（每线程成功后再 sleep 150ms 限流）。
     val workers = when (sourceId) {
-      "wnacg", "jm" -> maxOf(concurrency, 6)
+      "wnacg" -> maxOf(concurrency, 10)
+      "jm" -> maxOf(concurrency, 6)
       else -> concurrency
     }
     val pool = Executors.newFixedThreadPool(workers)
@@ -308,21 +314,27 @@ class DownloadExecutor(
               var lastError: Exception? = null
               for (attempt in 0 until 8) {
                 // CDN 会 TLS 重置 / 429：根域与子域一起轮换（单换子域不够）
+                // wnacg 的图链来自网页版，host 与 verify 签名绑定，**不能换域名**。
                 val candidate =
-                  if (attempt == 0) {
+                  if (sourceId == "wnacg") {
+                    url
+                  } else if (attempt == 0) {
                     url
                   } else {
                     rotateHost(url, imgRoots, attempt)
                   }
-                // CUSTOM FORK: wnacg 的图床（wnimg*/qy0）对 Java 的 TLS 握手直接 RST，
-                // 但明文 HTTP 经代理可正常取图（服务端下载，无混合内容问题）。
+                // CUSTOM FORK 2026-12-10: 图床已切 Cloudflare，JVM 的 TLS 指纹被拒
+                // （Remote host terminated handshake）；改由本机取图服务用浏览器指纹代取。
                 val finalUrl =
-                  if (candidate.contains("wnimg") || candidate.contains("qy0")) {
-                    candidate.replaceFirst("https://", "http://")
+                  if (useHelper) {
+                    wnacgFetchProxy + java.net.URLEncoder.encode(candidate, Charsets.UTF_8)
                   } else {
                     candidate
                   }
                 try {
+                  // CUSTOM FORK: 上一次失败可能留下半截文件；ofFile 不会覆盖已存在文件，
+                  // 不删就会 8 次重试全部 IOException，表现为「图片 N 返回」/任务卡死。
+                  runCatching { java.nio.file.Files.deleteIfExists(target) }
                   val req =
                     HttpRequest
                       .newBuilder(URI.create(finalUrl))
@@ -336,6 +348,9 @@ class DownloadExecutor(
                     descrambler?.let { it(target, url) }
                     Thread.sleep(150) // 站点限流敏感：成功也留一点间隔
                     return@Callable target
+                  }
+                  if (resp.statusCode() == 403) {
+                    throw IllegalStateException("图片 $i 返回 403（需要登录/不可下载）")
                   }
                   lastError = IllegalStateException("图片 $i 返回 ${resp.statusCode()}")
                   if (resp.statusCode() == 429) Thread.sleep(2000L * (attempt + 1))
@@ -357,6 +372,20 @@ class DownloadExecutor(
   }
 
   /** 把 `https://imgN.{root}/path?q` 换成另一组 root/子域（保持路径与签名不变） */
+  /** 把 wnacg 图片 URL 换到可用镜像根域（保留 path 与 verify 签名）。 */
+  private fun wnacgMirrorUrl(
+    url: String,
+    attempt: Int,
+  ): String =
+    runCatching {
+      val uri = URI.create(url)
+      val roots = listOf("wnimg1.cfd", "wnimg2.cfd", "wnimg3.cfd", "wnimg4.cfd")
+      val sub = "img" + (2 + attempt % 4)
+      val root = roots[(attempt / 4) % roots.size]
+      val query = uri.rawQuery?.let { "?$it" } ?: ""
+      "https://$sub.$root${uri.rawPath}$query"
+    }.getOrDefault(url)
+
   private fun rotateHost(
     url: String,
     imgRoots: List<String>,
@@ -390,17 +419,26 @@ class DownloadExecutor(
     files: List<Path>,
     target: Path,
   ) {
-    val tmp = target.resolveSibling("${target.fileName}.part")
-    ZipOutputStream(Files.newOutputStream(tmp)).use { zos ->
-      files.sortedBy { it.fileName.toString() }.forEach { f ->
-        val entry = ZipEntry(f.fileName.toString())
-        entry.time = 0L
-        zos.putNextEntry(entry)
-        Files.copy(f, zos)
-        zos.closeEntry()
+    // CUSTOM FORK 2026-12-10: 云盘 FUSE 对「边压边写」的小块写入极慢
+    // （实测直写 ~0.3MB/s，整文件拷贝 ~600MB/s）。
+    // 先压到本地 /tmp，再一次性拷到云盘，最后同目录改名。
+    val local = Files.createTempFile("komga-pack-", ".cbz")
+    try {
+      ZipOutputStream(Files.newOutputStream(local)).use { zos ->
+        files.sortedBy { it.fileName.toString() }.forEach { f ->
+          val entry = ZipEntry(f.fileName.toString())
+          entry.time = 0L
+          zos.putNextEntry(entry)
+          Files.copy(f, zos)
+          zos.closeEntry()
+        }
       }
+      val part = target.resolveSibling("${target.fileName}.part")
+      Files.copy(local, part, StandardCopyOption.REPLACE_EXISTING)
+      Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } finally {
+      Files.deleteIfExists(local)
     }
-    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
   }
 
   /**

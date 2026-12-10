@@ -32,7 +32,12 @@ class DownloadModuleConfiguration(
   fun wnacgClient(): WnacgClient = WnacgClient(bases(), WnacgAuth(appKey, deviceId))
 
   @Bean
-  fun wnacgSource(client: WnacgClient): WnacgSource = WnacgSource(client)
+  fun wnacgSource(
+    client: WnacgClient,
+    // @Value 必须在这里注入：WnacgSource 是手工 new 的，类里的 @Value 不生效
+    @Value("\${komga.download.wnacg.pages-proxy:http://192.168.31.154:8899/wnacg/pages?aid=}")
+    pagesProxy: String,
+  ): WnacgSource = WnacgSource(client, pagesProxy)
 
   @Bean
   fun downloadSources(

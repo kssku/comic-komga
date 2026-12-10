@@ -94,21 +94,21 @@ class WnacgSource(
     comicId: String,
     chapterId: String?,
   ): List<String> {
-    runCatching { webPages(comicId) }
-      .getOrNull()
-      ?.takeIf { it.isNotEmpty() }
-      ?.let { return it }
+    // CUSTOM FORK 2026-12-10: API 的图床域名 wnacg.download 无解析，但签名只绑 path、
+    // 不绑 host —— 换成同名子域的 qy0.ru 即可用（实测 200）。API 比网页版快且稳。
     val data = client.pages(comicId, chapterId)
-    // 站点形状：data.pages = [{url: "..."}]（不是字符串数组）
     val pages = data.path("pages")
-    if (pages.isArray) {
-      return pages
-        .mapNotNull { n ->
-          if (n.isObject) n.path("url").asText(null) else n.asText(null)
-        }
+    if (!pages.isArray) throw IllegalStateException("wnacg pages 响应没有 pages 数组：${data.toString().take(200)}")
+    val out =
+      pages
+        .mapNotNull { n -> if (n.isObject) n.path("url").asText(null) else n.asText(null) }
         .filter { it.isNotBlank() && !it.endsWith("shoucang.jpg") }
-    }
-    throw IllegalStateException("wnacg pages 响应没有 pages 数组：${data.toString().take(200)}")
+        .map { u ->
+          val full = if (u.startsWith("//")) "https:$u" else u
+          full.replace(".wnacg.download", ".qy0.ru")
+        }
+    if (out.isEmpty()) throw IllegalStateException("作品没有可用图链（可能已删除）")
+    return out
   }
 
   /** 走本机取图服务解析网页版图链（一次请求返回整本图片 URL）。 */

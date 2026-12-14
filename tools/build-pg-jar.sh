@@ -29,7 +29,8 @@ $SSH "set -e
   docker exec komga pg_dump -U postgres -s -d komga_tasks  > /tmp/_codegen_tasks.sql
   docker rm -f $CODEGEN_NAME >/dev/null 2>&1 || true
   docker run --rm -d --name $CODEGEN_NAME -e POSTGRES_PASSWORD=$GEN_PASS -p $CODEGEN_PORT:5432 postgres:16 >/dev/null
-  for i in \$(seq 1 20); do docker exec $CODEGEN_NAME pg_isready -U postgres -q && break; sleep 1; done
+  for i in \$(seq 1 60); do docker exec $CODEGEN_NAME pg_isready -U postgres -q && break; sleep 1; done
+  docker exec $CODEGEN_NAME pg_isready -U postgres -q || { echo 'codegen PG 60s 内没起来'; docker logs --tail 15 $CODEGEN_NAME; exit 1; }
   docker exec $CODEGEN_NAME psql -U postgres -q -c 'create database komga_spike' -c 'create database komga_tasks'
   docker exec -i $CODEGEN_NAME psql -U postgres -q -d komga_spike < /tmp/_codegen_main.sql >/dev/null 2>&1 || true
   docker exec -i $CODEGEN_NAME psql -U postgres -q -d komga_tasks < /tmp/_codegen_tasks.sql >/dev/null 2>&1 || true

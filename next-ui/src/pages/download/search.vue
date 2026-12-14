@@ -300,14 +300,19 @@ async function fetchPage(p: number) {
   return { docs, total: data.total || 0, rawCount: data.rawCount ?? docs.length }
 }
 
+// 请求序号：连点搜索 / 切源站时，只让最后一次的响应落地（旧响应直接丢）
+let searchSeq = 0
 async function search() {
   if (!keyword.value.trim()) return
+  const seq = ++searchSeq
+  pendingLoad = false
   page.value = 1
   searching.value = true
   resultInfo.value = intl.formatMessage(fork.download.searching)
   clearSelection()
   try {
     const data = await fetchPage(1)
+    if (seq !== searchSeq) return
     docs.value = data.docs
     hasMore.value = data.rawCount >= 20
     searched.value = true
@@ -317,9 +322,17 @@ async function search() {
         : intl.formatMessage(fork.download.resultCount, { n: data.total })
       : intl.formatMessage(fork.download.noResult)
   } catch {
+    if (seq !== searchSeq) return
     resultInfo.value = intl.formatMessage(fork.download.searchFailed)
   } finally {
-    searching.value = false
+    if (seq === searchSeq) {
+      searching.value = false
+      // 搜索期间哨兵触发过 loadMore（被 pendingLoad 挡下）→ 补跑一次，否则无限滚动会卡住
+      if (pendingLoad) {
+        pendingLoad = false
+        if (hasMore.value) void loadMore()
+      }
+    }
   }
 }
 
@@ -329,10 +342,12 @@ async function loadMore() {
     pendingLoad = true
     return
   }
+  const seq = searchSeq
   searching.value = true
   try {
     const next = page.value + 1
     const data = await fetchPage(next)
+    if (seq !== searchSeq) return // 期间发起了新搜索，这页丢弃
     if (!data.rawCount) {
       hasMore.value = false
       return
@@ -342,12 +357,14 @@ async function loadMore() {
     docs.value = [...docs.value, ...data.docs.filter((d) => !seen.has(d.id))]
     hasMore.value = data.rawCount >= 20
   } catch {
-    toast(intl.formatMessage(fork.download.loadFailed))
+    if (seq === searchSeq) toast(intl.formatMessage(fork.download.loadFailed))
   } finally {
-    searching.value = false
-    if (pendingLoad) {
-      pendingLoad = false
-      if (hasMore.value) void loadMore()
+    if (seq === searchSeq) {
+      searching.value = false
+      if (pendingLoad) {
+        pendingLoad = false
+        if (hasMore.value) void loadMore()
+      }
     }
   }
 }

@@ -282,7 +282,9 @@ function count(v: number | undefined) {
 
 async function load() {
   try {
-    data.value = await apiJson<MetricsPayload>('/api/v1/server/metrics')
+    const next = await apiJson<MetricsPayload>('/api/v1/server/metrics')
+    // 后端 15s 才 sample 一次；sampledAt 没变说明是同一份快照，不赋值、不触发图表重算
+    if (!data.value || data.value.sampledAt !== next.sampledAt) data.value = next
     error.value = false
     stale.value = false
     lastSuccessAt.value = Date.now()

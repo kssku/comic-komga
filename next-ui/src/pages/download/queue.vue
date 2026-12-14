@@ -558,7 +558,10 @@ const itemsPerPage = ref(50)
 let tableTimer: ReturnType<typeof setTimeout> | undefined
 const maxPage = computed(() => Math.max(1, Math.ceil(tableTotal.value / itemsPerPage.value)))
 
+// 请求序号：翻页/切筛选很快时，只让最后一次响应落地
+let tableSeq = 0
 async function loadTable() {
+  const seq = ++tableSeq
   tableLoading.value = true
   try {
     const state = stateFilter.value === 'all' ? '' : stateFilter.value
@@ -566,12 +569,22 @@ async function loadTable() {
       `${DOWNLOAD_API}/queue/page?state=${encodeURIComponent(state)}` +
         `&limit=${itemsPerPage.value}&offset=${(page.value - 1) * itemsPerPage.value}`,
     )
+    if (seq !== tableSeq) return
     tableItems.value = d.items || []
     tableTotal.value = d.total || 0
+    // 轮询刷新后，已不在当前页的选择清掉（否则批量重试会打到看不见的行）
+    const ids = new Set(tableItems.value.map((j) => j.id))
+    selected.value = selected.value.filter((id) => ids.has(id))
+    // 总数变少（清理/重试后常见）导致当前页超界 → 退回最后一页
+    const maxP = Math.max(1, Math.ceil(tableTotal.value / itemsPerPage.value))
+    if (page.value > maxP) {
+      page.value = maxP
+      void loadTable()
+    }
   } catch {
     // 保留旧数据，避免翻页时闪空
   } finally {
-    tableLoading.value = false
+    if (seq === tableSeq) tableLoading.value = false
   }
 }
 

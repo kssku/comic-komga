@@ -155,7 +155,8 @@ def fetch(url, use_auth, proxy=False, timeout=15):
 
 claimed = psql(
     "update cover_tasks set state='claimed' "
-    "where id in (select id from cover_tasks where state='new' order by id limit %d for update skip locked) "
+    # 调度：先把快的源站（jm/wnacg，图床直连）做完，pica（端点 ~10s/张）最后跑
+    "where id in (select id from cover_tasks where state='new' order by (site='pica'), id limit %d for update skip locked) "
     "returning id, site, rel_path, cid, coalesce(stored_cover,'')" % BATCH
 )
 if not claimed:

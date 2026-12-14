@@ -27,7 +27,9 @@ object JooqDialect {
   var isPostgres: Boolean = false
 }
 
-fun Field<String>.noCase() = if (JooqDialect.isPostgres) this else this.collate("NOCASE")
+// PG 用 ICU nondeterministic collation `ci`（V20261215020000 创建），对应 SQLite 的 NOCASE；
+// 之前 PG 分支直接返回 this，排序/等值比较会退化成大小写敏感。
+fun Field<String>.noCase() = if (JooqDialect.isPostgres) this.collate("ci") else this.collate("NOCASE")
 
 /**
  * Warning: SQLite doesn't use collations with LIKE

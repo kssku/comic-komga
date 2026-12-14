@@ -41,6 +41,8 @@ for row in rows:
     psql(f"insert into comic_meta.work (site,work_id,title,updated_at) values ('{site}','{esc(cid)}','{esc(title)}',now()) "
          "on conflict (site,work_id) do update set title=coalesce(nullif(excluded.title,''), comic_meta.work.title), updated_at=now()")
     psql(f"update series_metadata set title='{esc(title)}', title_sort='{esc(title)}', last_modified_date=now() where series_id='{sid}' and title_lock=false")
+    # 2026-12-15: 书层（book_metadata）也要同步，否则单行本 book 层标题仍是占位 name
+    psql(f"update book_metadata bm set title='{esc(title)}' from book b where b.id=bm.book_id and b.series_id='{sid}' and b.oneshot and bm.title=b.name")
     ok+=1
     print(f"  {site}/{cid}: {title[:36]}", flush=True)
 print(f"完成 {ok}/{len(rows)}", flush=True)

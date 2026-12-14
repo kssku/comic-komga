@@ -132,7 +132,6 @@ dependencies {
   implementation("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
   // Flyway 10+ 把各数据库支持拆成独立模块，PG 要显式引入
   implementation("org.flywaydb:flyway-database-postgresql")
-  jooqGenerator("org.xerial:sqlite-jdbc:${libs.versions.sqliteJdbc.get()}")
   jooqGenerator("org.postgresql:postgresql:${libs.versions.postgresqlJdbc.get()}")
 
   // FIX(fork): upstream gated this processor on the release version ending in ".0.0",
@@ -283,68 +282,13 @@ springBoot {
   }
 }
 
-// P-B：-PkomgaJooqDb=postgres 时，主库 jOOQ 代码从 PostgreSQL 生成
-val pgCodegen = providers.gradleProperty("komgaJooqDb").orNull == "postgres"
+// 只保留 PostgreSQL：jOOQ 代码固定从 PG schema 生成（SQLite codegen 分支已移除）。
+// codegen 源只需 schema，可用 -PkomgaJooqUrl=... -PkomgaJooqUser=... -PkomgaJooqPass=... 覆盖。
 val pgCodegenUrl = providers.gradleProperty("komgaJooqUrl").orNull ?: "jdbc:postgresql://192.168.31.154:55432/komga_spike"
 val pgCodegenUser = providers.gradleProperty("komgaJooqUser").orNull ?: "comic"
 val pgCodegenPass = providers.gradleProperty("komgaJooqPass").orNull ?: ""
 val pgTasksUrl = providers.gradleProperty("komgaJooqTasksUrl").orNull
   ?: "jdbc:postgresql://192.168.31.154:55432/komga_tasks"
-
-val sqliteUrls =
-  mapOf(
-    "main" to "jdbc:sqlite:${project.layout.buildDirectory.get()}/generated/flyway/main/database.sqlite",
-    "tasks" to "jdbc:sqlite:${project.layout.buildDirectory.get()}/generated/flyway/tasks/tasks.sqlite",
-  )
-val sqliteMigrationDirs =
-  mapOf(
-    "main" to
-      listOf(
-        "$projectDir/src/flyway/resources/db/migration/sqlite",
-        "$projectDir/src/flyway/kotlin/db/migration/sqlite",
-      ),
-    "tasks" to
-      listOf(
-        "$projectDir/src/flyway/resources/tasks/migration/sqlite",
-      ),
-  )
-
-tasks.register("flywayMigrateMain", FlywayMigrateTask::class) {
-  val id = "main"
-  url = sqliteUrls[id]
-  locations = arrayOf("classpath:db/migration/sqlite")
-  placeholders =
-    mapOf(
-      "library-file-hashing" to "true",
-      "library-scan-startup" to "false",
-      "delete-empty-collections" to "true",
-      "delete-empty-read-lists" to "true",
-    )
-  // in order to include the Java migrations, flywayClasses must be run before flywayMigrate
-  dependsOn("flywayClasses")
-  sqliteMigrationDirs[id]?.forEach { inputs.dir(it) }
-  outputs.dir("${project.layout.buildDirectory.get()}/generated/flyway/$id")
-  doFirst {
-    delete(outputs.files)
-    mkdir("${project.layout.buildDirectory.get()}/generated/flyway/$id")
-  }
-  mixed = true
-}
-
-tasks.register("flywayMigrateTasks", FlywayMigrateTask::class) {
-  val id = "tasks"
-  url = sqliteUrls[id]
-  locations = arrayOf("classpath:tasks/migration/sqlite")
-  // in order to include the Java migrations, flywayClasses must be run before flywayMigrate
-  dependsOn("flywayClasses")
-  sqliteMigrationDirs[id]?.forEach { inputs.dir(it) }
-  outputs.dir("${project.layout.buildDirectory.get()}/generated/flyway/$id")
-  doFirst {
-    delete(outputs.files)
-    mkdir("${project.layout.buildDirectory.get()}/generated/flyway/$id")
-  }
-  mixed = true
-}
 
 buildscript {
   configurations["classpath"].resolutionStrategy.eachDependency {
@@ -361,22 +305,15 @@ jooq {
       jooqConfiguration {
         logging = org.jooq.meta.jaxb.Logging.WARN
         jdbc {
-          if (pgCodegen) {
-            driver = "org.postgresql.Driver"
-            url = pgCodegenUrl
-            user = pgCodegenUser
-            password = pgCodegenPass
-          } else {
-            driver = "org.sqlite.JDBC"
-            url = sqliteUrls["main"]
-          }
+          driver = "org.postgresql.Driver"
+          url = pgCodegenUrl
+          user = pgCodegenUser
+          password = pgCodegenPass
         }
         generator {
           database {
-            name = if (pgCodegen) "org.jooq.meta.postgres.PostgresDatabase" else "org.jooq.meta.sqlite.SQLiteDatabase"
-            if (pgCodegen) {
-              inputSchema = "public"
-            }
+            name = "org.jooq.meta.postgres.PostgresDatabase"
+            inputSchema = "public"
           }
           target {
             packageName = "org.gotson.komga.jooq.main"
@@ -388,22 +325,15 @@ jooq {
       jooqConfiguration {
         logging = org.jooq.meta.jaxb.Logging.WARN
         jdbc {
-          if (pgCodegen) {
-            driver = "org.postgresql.Driver"
-            url = pgTasksUrl
-            user = pgCodegenUser
-            password = pgCodegenPass
-          } else {
-            driver = "org.sqlite.JDBC"
-            url = sqliteUrls["tasks"]
-          }
+          driver = "org.postgresql.Driver"
+          url = pgTasksUrl
+          user = pgCodegenUser
+          password = pgCodegenPass
         }
         generator {
           database {
-            name = if (pgCodegen) "org.jooq.meta.postgres.PostgresDatabase" else "org.jooq.meta.sqlite.SQLiteDatabase"
-            if (pgCodegen) {
-              inputSchema = "public"
-            }
+            name = "org.jooq.meta.postgres.PostgresDatabase"
+            inputSchema = "public"
           }
           target {
             packageName = "org.gotson.komga.jooq.tasks"
@@ -413,15 +343,12 @@ jooq {
     }
   }
 }
+
 tasks.named<JooqGenerate>("generateJooq") {
-  sqliteMigrationDirs["main"]?.forEach { inputs.dir(it) }
   allInputsDeclared = true
-  dependsOn("flywayMigrateMain")
 }
 tasks.named<JooqGenerate>("generateTasksJooq") {
-  sqliteMigrationDirs["tasks"]?.forEach { inputs.dir(it) }
   allInputsDeclared = true
-  dependsOn("flywayMigrateTasks")
 }
 tasks.withType<JooqGenerate>().configureEach {
   javaExecSpec =

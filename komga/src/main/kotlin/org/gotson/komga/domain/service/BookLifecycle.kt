@@ -266,7 +266,19 @@ class BookLifecycle(
   fun generateThumbnailAndPersist(book: Book) {
     logger.info { "Generate thumbnail and persist for book: $book" }
     try {
-      val thumbnail = bookAnalyzer.generateThumbnail(BookWithMedia(book, mediaRepository.findById(book.id)))
+      // CUSTOM FORK 2026-12-15: lazy 模式下 AnalyzeBook 不再自动出图，而封面任务与
+      // AnalyzeBook 是并发提交的，抢跑会抛 MediaNotReadyException 并永久丢封面。
+      // 这里在出图前补齐分析，让任何入口（打开书 / 补封面 / 上传后）都能拿到封面。
+      var media = mediaRepository.findById(book.id)
+      if (media.status != Media.Status.READY) {
+        analyzeAndPersist(book)
+        media = mediaRepository.findById(book.id)
+      }
+      if (media.status != Media.Status.READY) {
+        logger.warn { "Media not READY after analyze, skipping thumbnail for book: $book" }
+        return
+      }
+      val thumbnail = bookAnalyzer.generateThumbnail(BookWithMedia(book, media))
       // CUSTOM FORK: the content-addressed mirror tree is the source of truth for covers.
       // Writing the file keeps THUMBNAIL_BOOK small (no BLOB per book), survives library
       // rebuilds and stays readable by any tool that can compute the same path hash.

@@ -32,9 +32,9 @@ def env_of(container, key):
     return ""
 
 
-AUTH = "Basic " + base64.b64encode(
-    f'{env_of("mangrab", "MANGRAB_KOMGA_USER")}:{env_of("mangrab", "MANGRAB_KOMGA_PASS")}'.encode()
-).decode()
+# 2026-12-15：mangrab 容器已下线（env 取不到造成 AUTH 为空 → 401），改用 Komga API Key
+API_KEY = open("/root/.komga-api-key", encoding="utf-8").read().strip()
+AUTH = None
 
 
 def psql(sql):
@@ -89,7 +89,7 @@ def candidates(site, stored):
 
 
 def fetch(url, use_auth, proxy=False):
-    headers = {"Authorization": AUTH} if use_auth else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"}
+    headers = {"X-API-Key": API_KEY} if use_auth else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"}
     opener = urllib.request.build_opener()
     if proxy:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": PROXY, "http": PROXY}))

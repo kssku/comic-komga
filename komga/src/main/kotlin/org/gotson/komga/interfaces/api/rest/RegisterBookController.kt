@@ -1,7 +1,9 @@
 package org.gotson.komga.interfaces.api.rest
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.gotson.komga.download.ComicMetaWriter
 import org.gotson.komga.domain.model.Book
 import org.gotson.komga.domain.model.Series
 import org.gotson.komga.domain.persistence.BookRepository
@@ -45,7 +47,9 @@ class RegisterBookController(
   private val comicMetaRepository: ComicMetaRepository,
   private val taskEmitter: TaskEmitter,
   private val seriesMetadataRepository: org.gotson.komga.domain.persistence.SeriesMetadataRepository,
+  private val comicMetaWriter: ComicMetaWriter,
 ) {
+  private val log = KotlinLogging.logger {}
 
   data class RegisterRequest(
     /** 库根之下的相对路径，如 `series/2020/<id>/1.cbz`。 */
@@ -260,6 +264,41 @@ class RegisterBookController(
         return RegisterResponse(status = "existed", bookId = probedBook.id, message = "并发登记，已存在")
       }
       throw e
+    }
+
+    // 2026-12-15：登记路径补 comic_meta 归档身份（12-14 批量登记 10.6 万本时漏了这一步）。
+    //  - oneshot：work_id = volume_id = 漫画 id，seq=1（与 ComicMetaWriter 约定一致）
+    //  - series：work_id = 系列目录名，seq = 卷号，volume_id 留空——登记路径没有源站章节 id，
+    //    不能用卷号冒充（volume 表主键是 site+volume_id，会跨作品撞）。
+    // 只在 archive_file 没有该 rel_path 时写，避免覆盖下载器写入的真实 volume_id。
+    if (bookId != null) {
+      runCatching {
+        val site = comicMetaRepository.siteForPath(filePath)
+        val relPath = comicMetaRepository.relPathFor(filePath)
+        if (site != null && relPath != null && !comicMetaWriter.existsPath(site, relPath)) {
+          val book = bookRepository.findByIdOrNull(bookId)
+          val oneshot = filePath.toString().contains("/oneshots/")
+          val workId =
+            if (oneshot) filePath.nameWithoutExtension else filePath.parent?.fileName?.toString()
+          val seq = if (oneshot) 1 else (book?.number ?: 0)
+          if (!workId.isNullOrBlank() && seq > 0) {
+            val workTitle = seriesId?.let { seriesMetadataRepository.findByIdOrNull(it)?.title }
+            comicMetaWriter.record(
+              ComicMetaWriter.Record(
+                site = site,
+                workId = workId,
+                volumeId = if (oneshot) workId else null,
+                seq = seq,
+                relPath = relPath,
+                bytes = book?.fileSize ?: 0L,
+                layout = if (oneshot) "oneshots" else "series",
+                bucket = null,
+                workTitle = workTitle,
+              ),
+            )
+          }
+        }
+      }.onFailure { log.warn(it) { "comic_meta 登记失败 $filePath" } }
     }
 
     return RegisterResponse(status = "created", seriesId = seriesId, bookId = bookId)

@@ -29,7 +29,9 @@ class ComicMetaWriter(
   data class Record(
     val site: String,
     val workId: String,
-    val volumeId: String,
+    // 可空：批量登记路径没有源站章节 id，只写 work + archive_file（volume 主键是 site+volume_id，
+    // 不能用卷号冒充，否则不同作品会撞同一个 volume_id）
+    val volumeId: String? = null,
     val seq: Int,
     val relPath: String,
     val bytes: Long,
@@ -93,11 +95,29 @@ class ComicMetaWriter(
     runCatching {
       connection().use { conn ->
         upsertWork(conn, r)
-        upsertVolume(conn, r)
+        // volume / archive_state 以 volume_id 为键；没有真实章节 id 时跳过，只留 archive_file（volume_id 为空）
+        if (r.volumeId != null) upsertVolume(conn, r)
         upsertArchiveFile(conn, r)
-        upsertArchiveState(conn, r)
+        if (r.volumeId != null) upsertArchiveState(conn, r)
       }
     }.onFailure { logger.warn("写元数据失败 {} / {}: {}", r.site, r.volumeId, it.message) }
+  }
+
+  /** 该路径是否已经有 archive_file 行（登记路径用它避免覆盖下载器写入的真实 volume_id）。 */
+  fun existsPath(
+    site: String,
+    relPath: String,
+  ): Boolean {
+    if (!enabled || dbUrl.isBlank()) return false
+    return runCatching {
+      connection().use { conn ->
+        conn.prepareStatement("SELECT 1 FROM ${schema}archive_file WHERE site=? AND rel_path=? LIMIT 1").use { st ->
+          st.setString(1, site)
+          st.setString(2, relPath)
+          st.executeQuery().next()
+        }
+      }
+    }.getOrDefault(false)
   }
 
   private fun upsertWork(

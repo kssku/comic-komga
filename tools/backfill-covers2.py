@@ -17,7 +17,16 @@ import urllib.request
 
 BATCH = int(sys.argv[1]) if len(sys.argv) > 1 else 25
 COVERS = "/srv/comic-stack/komga/covers"
-PROXY = "http://192.168.31.125:7890"
+# 2026-12-15：NAS mihomo 的 img-lb 负载均衡组（round-robin 30+ 节点）入口是 7920；
+# 7890 是默认混合口，实测对 mx 502/超时（一直在用错误入口）。7920 实测 204/1.5s。
+# 备选单节点池（mx imgfetch.py 同款）：7911/7912/7913/7901/7903。
+PROXIES = [
+    "http://192.168.31.125:7920",  # img-lb 轮询池（首选）
+    "http://192.168.31.125:7901",  # SG Ls2
+    "http://192.168.31.125:7912",  # TW Ms
+    "http://192.168.31.125:7913",  # TW Ls
+]
+_proxy_idx = 0
 API = "http://127.0.0.1:25600/api/v1/download/native"
 
 
@@ -79,23 +88,69 @@ def pica_cover_url(raw):
     return f"https://storage1.picacomic.com/static/{path}"
 
 
+# wnacg 死域名 → 现行域名的 host 重写（路径结构三套域名完全一致，只换 host 就能救回存量）
+def rewrite_wnacg_host(url):
+    if not url:
+        return []
+    u = absolute(url)
+    # 去掉历史数据里的 "https:https:" / "https:////" 脏前缀
+    u = re.sub(r"https:(?:https:)+", "https:", u)
+    u = re.sub(r"https:///+", "https://", u)
+    # 统一到现行 wnimg1.ru，按 t1~t3 轮换给出候选
+    m = re.search(r"://(?:t\d+\.)?(wnacgimg\.date|wnacg\.download|wnimg1\.ru|qy0\.ru)(/.*)$", u)
+    if not m:
+        return [u]
+    path = m.group(2)
+    return [f"https://t{n}.wnimg1.ru{path}" for n in (3, 1, 2)]
+
+
+# jm 封面图床是公开 URL，路径 /media/albums/{aid}.jpg，host 每次请求轮换
+def jm_cover_urls(cid):
+    hosts = [
+        "cdn-msp3.jmdanjonproxy.vip",
+        "cdn-msp.jmapiproxy1.cc",
+        "cdn-msp2.jmapiproxy1.cc",
+        "cdn-msp3.jmapiproxy3.cc",
+    ]
+    return [f"https://{h}/media/albums/{cid}.jpg" for h in hosts]
+
+
 def candidates(site, stored):
     if not stored:
+        if site == "jm":
+            return jm_cover_urls  # 占位，见下方 jm 特判
         return []
     if site == "pica":
         u = pica_cover_url(stored)
         return [u] if u else []
+    if site == "wnacg":
+        return rewrite_wnacg_host(stored)
     return [absolute(stored)]
 
 
 def fetch(url, use_auth, proxy=False):
+    global _proxy_idx
     headers = {"X-API-Key": API_KEY} if use_auth else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"}
-    opener = urllib.request.build_opener()
     if proxy:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": PROXY, "http": PROXY}))
+        # 轮询负载均衡池，避免单出口被 wnacg 限速
+        p = PROXIES[_proxy_idx % len(PROXIES)]
+        _proxy_idx += 1
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": p, "http": p}))
+    else:
+        opener = urllib.request.build_opener()
     req = urllib.request.Request(url, headers=headers)
-    with opener.open(req, timeout=15) as r:
-        return r.read(), r.headers.get("Content-Type", "")
+    try:
+        with opener.open(req, timeout=15) as r:
+            body = r.read()
+            # 空 body（如 jm 端点偶发 200 空响应）按失败处理，别写空文件
+            if not body:
+                return None, None
+            return body, r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        # 403/404 直接当失败，不重试不等待
+        return None, None
+    except Exception:
+        return None, None
 
 
 claimed = psql(
@@ -119,10 +174,16 @@ for row in claimed:
     key = hashlib.sha256(rel_path.encode()).hexdigest()[:16]
     # 存量 URL 优先；都失败时用端点兜底（端点会走 detail/首图，能救回仍在线但换过图的作品）
     # pica 存量 cover 指向的图片已被源站删除（解码 URL 也 404），直接走端点
-    urls = ([] if site == "pica" else candidates(site, stored)) + [f"{API}/cover/{site}/{cid}"]
+    if site == "jm":
+        # jm 封面是公开图床 URL，直接抓，绕开端点（端点 detail 空导致 200 空 body）
+        # 直连实测可用；死 aid 图床返回 200 空 body，直接换 host 快速判失败，不再走代理重试
+        urls = jm_cover_urls(cid)[:2]
+    else:
+        urls = ([] if site == "pica" else candidates(site, stored)) + [f"{API}/cover/{site}/{cid}"]
+    proxy_modes = (False,) if site == "jm" else (False, True)
     data = ctype = None
     for i, url in enumerate(urls):
-        for use_proxy in (False, True):
+        for use_proxy in proxy_modes:
             try:
                 payload, ct = fetch(url, url.startswith(API), proxy=use_proxy)
                 if payload:

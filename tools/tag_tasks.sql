@@ -1,3 +1,4 @@
+-- WARNING: 本文件会 DROP + CREATE 任务表；重建前先停对应池子（cover-pool / 标签 worker），否则 claimed 行丢失
 drop table if exists tag_tasks;
 create table tag_tasks as
 select row_number() over () as id, s.id as sid, s.url

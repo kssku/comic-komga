@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# DEPRECATED 2026-12-15: 用 backfill-covers2.py（任务表版，支持并行/幂等重试）；本脚本保留仅作参考
 """回填缺失的封面镜像：调 Komga 的 /native/cover 端点，把字节写进 /covers。
 
 用法（在 mx 上）：python3 tools/backfill-covers.py [数量] [site]

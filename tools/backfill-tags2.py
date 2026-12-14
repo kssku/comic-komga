@@ -26,9 +26,8 @@ def env_of(container, key):
     return ""
 
 
-AUTH = "Basic " + base64.b64encode(
-    f'{env_of("mangrab", "MANGRAB_KOMGA_USER")}:{env_of("mangrab", "MANGRAB_KOMGA_PASS")}'.encode()
-).decode()
+# 2026-12-15：mangrab 容器已下线（env 取不到 → AUTH 空 → 401），改用 Komga API Key
+API_KEY = open("/root/.komga-api-key", encoding="utf-8").read().strip()
 
 
 def psql(sql):
@@ -46,7 +45,7 @@ def psql(sql):
 def api(path, tries=2):
     for i in range(tries):
         try:
-            req = urllib.request.Request(API + path, headers={"Authorization": AUTH})
+            req = urllib.request.Request(API + path, headers={"X-API-Key": API_KEY})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read().decode())
         except Exception as e:

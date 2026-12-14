@@ -453,6 +453,26 @@ isDirectory() 会**不发任何系统调用**直接返回 false，镜像树等�
 
 ## 8. 版本
 
+**1.2** —— 2026-12-15
+
+- **PG-only**：`build.gradle.kts` 固定 PG jOOQ codegen（删 `-PkomgaJooqDb` 开关与 SQLite codegen/Flyway 任务），
+  SQLite 迁移移到 `src/test`（仅测试夹具），main 只保留 `db/migration/postgresql`
+- **数据格式优化**（`V20261215010000`）：`book_metadata_tag` 去重 + 唯一索引 `uk_book_metadata_tag_ci`、
+  冗余索引清理、`download_job.title` 改 text + state CHECK
+- **搜索**（`V20261215020000` / `V20261215060000`）：`unaccent` + ICU `ci` collation，`noCase()` 走 `ci`；
+  pg_trgm GIN 索引（`immutable_unaccent(title)`，book/series 两张），`udfStripAccents()` 改调
+  `immutable_unaccent`；title contains 0.4~1.5s → ~45ms
+- **元数据链**：`V20261215030000` 单行本 book 层标题同步（10,796 → 19 空白差异）；
+  `V20261215040000` comic_meta 回填（缺 archive_file 106,605 → 127，work +16,583）；
+  `RegisterBookController` created 路径接 `ComicMetaWriter.record`（`Record.volumeId` 可空 +
+  `existsPath` 防覆盖；series 的 volume_id 留空）
+- **封面回填**：`tools/backfill-covers2.py` 改用 `X-API-Key`（mangrab 容器已下线）；wnacg 死域名重写
+  `wnimg1.ru`；jm 直连图床 `/media/albums/{aid}.jpg`；pica cid 用 `work_id`；NAS mihomo `img-lb`（7920）
+  代理池 + 单节点备选；领任务优先非 pica；`tools/cover-pool.sh` 持续池、`tools/cover-status.sh` 看板
+- **不构建通道**：compose 加 `--spring.flyway.locations=...,filesystem:/config/migrations`；新增
+  `tools/build-pg-jar.sh`（一条命令 codegen→构建→部署）、`tools/apply-sql.sh`（SQL 直跑）
+- 运维：mx 关闭 SSH 密码登录、`.env` 600；云端/旧 SQLite 测试残留清理；分析回填脚本 `-i` 修复 + cron 01:00
+
 **1.1** —— 2026-11-20
 
 - 部署迁到 Dell 154，Komga 跑在 `comic-stack` compose 里（§1.2）

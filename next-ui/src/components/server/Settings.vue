@@ -22,18 +22,6 @@
             </div>
 
             <v-checkbox
-              v-model="proxyModel.value.nextUiAsDefault"
-              :label="
-                $formatMessage({
-                  description: 'Server settings: checkbox to use NextUI as the default UI',
-                  defaultMessage: 'Use the new NextUI as default for this server',
-                  id: '13nnQg',
-                })
-              "
-              hide-details
-            />
-
-            <v-checkbox
               v-model="proxyModel.value.oauth2.hideLoginFields"
               :label="
                 $formatMessage({
@@ -487,7 +475,6 @@ const settingsUpdate = ref<SettingsUpdateDtoExtended>({
   koboProxy: false,
   koboPort: undefined,
   thumbnailRegenerate: 'bigger',
-  nextUiAsDefault: false,
   oauth2: {
     hideLoginFields: false,
     autoLogin: false,
@@ -510,7 +497,6 @@ watchImmediate(
         koboProxy: settings.koboProxy,
         koboPort: settings.koboPort,
         thumbnailRegenerate: 'bigger',
-        nextUiAsDefault: settings.nextUiAsDefault,
         oauth2: {
           hideLoginFields: settings.oauth2.hideLoginFields,
           autoLogin: settings.oauth2.autoLogin,

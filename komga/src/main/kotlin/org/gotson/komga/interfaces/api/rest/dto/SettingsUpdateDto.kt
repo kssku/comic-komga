@@ -52,5 +52,4 @@ class SettingsUpdateDto {
       isSet[prop.name] = true
     }
 
-  var nextUiAsDefault: Boolean? = null
 }

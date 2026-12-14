@@ -6,7 +6,6 @@
     <LayoutAppDrawerMenuDownload />
     <LayoutAppDrawerMenuHistory v-if="isAdmin" />
     <LayoutAppDrawerMenuServer v-if="isAdmin" />
-    <LayoutAppDrawerMenuClassicUi />
   </v-list>
 </template>
 

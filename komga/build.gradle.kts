@@ -175,7 +175,6 @@ kotlin {
   }
 }
 
-val webui = "$rootDir/komga-webui"
 val nextui = "$rootDir/next-ui"
 tasks {
   withType<JavaCompile> {
@@ -199,33 +198,12 @@ tasks {
     enabled = true
   }
 
-  register<Sync>("webuiCopyDist") {
-    description = "Copies the WebUI build into resources/public"
-    group = "web"
-    from("$webui/dist/")
-    into("$projectDir/src/main/resources/public/")
-  }
-
-  register<Copy>("webuiCopyIndex") {
-    description = "Copies the WebUI index.html into resources/public and injects Thymeleaf tags"
-    group = "web"
-    dependsOn("webuiCopyDist")
-    from("$webui/dist/index.html")
-    into("$projectDir/src/main/resources/public/")
-    filter { line ->
-      line.replace("((?:src|content|href)=\")([\\w]*/.*?)(\")".toRegex()) {
-        it.groups[0]?.value + " th:" + it.groups[1]?.value + "@{" + it.groups[2]?.value?.prefixIfNot("/") + "}" + it.groups[3]?.value
-      }
-    }
-  }
-
   register<Copy>("nextuiCopyDist") {
     description = "Copies the nextUI build into resources/public"
     group = "web"
     from("$nextui/dist/")
     into("$projectDir/src/main/resources/public/")
     excludes.add("index.html") // will be copied by 'nextuiCopyIndex'
-    mustRunAfter(getByName("webuiCopyDist"))
   }
 
   // modifies index.html to inject ThymeLeaf th: tags
@@ -252,7 +230,7 @@ tasks {
         ),
       )
     }
-    mustRunAfter(getByName("webuiCopyIndex"), getByName("nextuiCopyIndex"))
+    mustRunAfter(getByName("nextuiCopyIndex"))
   }
 
   register<Test>("benchmark") {

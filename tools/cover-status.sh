@@ -10,7 +10,7 @@ row=$(q "select count(*) filter (where state='done'), count(*) filter (where sta
 [ -z "$row" ] && { echo "komga pg 不可用"; exit 1; }
 IFS='|' read -r done failed claimed new total <<< "$row"
 workers=$(pgrep -f "backfill-covers2.py" | grep -v $$ | wc -l)
-pool=$(pgrep -f "cover-pool.sh" | grep -v $$ | wc -l)
+pgrep -f "cover-pool.sh" >/dev/null && pool=1 || pool=0
 now=$(date +%s)
 rate="--"
 last=$(cat /tmp/cover-status.last 2>/dev/null)

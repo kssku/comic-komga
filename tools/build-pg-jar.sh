@@ -62,6 +62,8 @@ if [ "$DEPLOY" = "1" ]; then
     done
     echo 'komga 未起来，检查 docker logs komga'; exit 1
   "
+  echo "[3.5/4] 冒烟"
+  "$ROOT/tools/smoke.sh" || { echo "SMOKE FAILED"; exit 1; }
 else
   echo "[3/4] 跳过部署（加 --deploy 才会重启 komga）"
 fi

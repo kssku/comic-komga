@@ -94,9 +94,30 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
-    '/download': RouteRecordInfo<
+    '/download/': RouteRecordInfo<
+      '/download/',
       '/download',
-      '/download',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/download/queue': RouteRecordInfo<
+      '/download/queue',
+      '/download/queue',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/download/search': RouteRecordInfo<
+      '/download/search',
+      '/download/search',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/download/settings': RouteRecordInfo<
+      '/download/settings',
+      '/download/settings',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -380,9 +401,33 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | 'id'
     }
-    'src/pages/download.vue': {
+    'src/pages/download/index.vue': {
       routes:
-        | '/download'
+        | '/download/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/download/queue.vue': {
+      routes:
+        | '/download/queue'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/download/search.vue': {
+      routes:
+        | '/download/search'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/download/settings.vue': {
+      routes:
+        | '/download/settings'
       views:
         | never
       pathParamNames:

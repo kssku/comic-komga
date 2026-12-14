@@ -1,68 +1,166 @@
 <template>
   <v-container class="pa-4">
-    <v-empty-state
-      icon="i-mdi:book-cog"
-      color="primary"
-      :title="
-        $formatMessage({
-          description: 'Media analysis: title',
-          defaultMessage: 'Media analysis is on-demand',
-          id: 'fork.media_analysis_on_demand.title',
-        })
-      "
-      :text="
-        $formatMessage({
-          description: 'Media analysis: text',
-          defaultMessage:
-            'Books are analyzed the first time they are opened, not during scans. Until then they stay UNKNOWN; the first open reads the archive once (a few seconds) and later requests are served from the database.',
-          id: 'fork.media_analysis_on_demand.text',
-        })
-      "
-    />
+    <!-- 概览 -->
+    <v-card v-if="total !== undefined" class="mb-4">
+      <v-card-text>
+        <div class="d-flex align-center mb-2">
+          <span class="text-label-large">{{ $formatMessage(fork.media.analysisTitle) }}</span>
+          <v-spacer />
+          <span class="text-caption text-medium-emphasis">
+            {{ $formatMessage(fork.media.analyzedRatio, { ready: counts.READY ?? 0, total }) }}
+          </span>
+        </div>
+        <v-progress-linear
+          :model-value="analyzedPercent"
+          color="primary"
+          height="8"
+          rounded
+          class="mb-4"
+        />
+        <v-row dense>
+          <v-col v-for="row in rows" :key="row.status" cols="6" sm="3">
+            <v-card :variant="row.status === 'UNKNOWN' ? 'tonal' : 'outlined'" :to="row.link" class="h-100">
+              <v-card-item class="py-2">
+                <v-card-subtitle class="text-caption">{{ row.label }}</v-card-subtitle>
+                <v-card-title class="text-h6">
+                  {{ counts[row.status] ?? '…' }}
+                  <span v-if="total" class="text-caption text-medium-emphasis">
+                    {{ percentOf(counts[row.status]) }}
+                  </span>
+                </v-card-title>
+              </v-card-item>
+            </v-card>
+          </v-col>
+        </v-row>
+      </v-card-text>
+    </v-card>
 
-    <v-row class="mt-4">
-      <v-col
-        v-for="row in rows"
-        :key="row.status"
-        cols="12"
-        sm="6"
-        md="3"
-      >
-        <v-card
-          :to="row.link"
-          variant="tonal"
-        >
-          <v-card-item>
-            <v-card-title class="text-body-1">
-              {{ row.label }}
-            </v-card-title>
-            <v-card-subtitle class="text-h5 mt-2">
-              {{ counts[row.status] ?? '…' }}
-            </v-card-subtitle>
-          </v-card-item>
-        </v-card>
-      </v-col>
-    </v-row>
+    <!-- 策略说明 -->
+    <v-alert type="info" variant="tonal" class="mb-4">
+      <div class="text-body-2">
+        {{ $formatMessage(fork.media.onDemand) }}
+      </div>
+      <div class="text-caption text-medium-emphasis mt-2">
+        {{ $formatMessage(fork.media.costWarning) }}
+      </div>
+    </v-alert>
+
+    <v-alert v-if="countsError" type="warning" variant="tonal" density="compact" class="mb-4">
+      <div class="d-flex align-center">
+        <span class="text-body-2">{{ $formatMessage(fork.media.countFailed) }}</span>
+        <v-spacer />
+        <v-btn size="small" variant="text" :loading="reloading" @click="reloadCounts">{{ $formatMessage(fork.media.retry) }}</v-btn>
+      </div>
+    </v-alert>
+
+    <!-- 批量操作 -->
+    <v-card class="mb-4">
+      <v-card-text>
+        <div class="text-label-large mb-3">{{ $formatMessage(fork.media.batch) }}</div>
+        <div class="d-flex flex-wrap ga-3">
+          <v-btn
+            color="primary"
+            variant="flat"
+            prepend-icon="i-mdi:play"
+            :disabled="!counts.UNKNOWN"
+            :loading="running === 'UNKNOWN'"
+            @click="confirmBatch('UNKNOWN', intl.formatMessage(fork.media.unknown))"
+          >
+            {{ $formatMessage(fork.media.analyzeNext) }}
+          </v-btn>
+          <v-btn
+            variant="tonal"
+            prepend-icon="i-mdi:refresh"
+            :disabled="!counts.ERROR"
+            :loading="running === 'ERROR'"
+            @click="confirmBatch('ERROR', intl.formatMessage(fork.media.error))"
+          >
+            {{ $formatMessage(fork.media.retryFailed) }}
+          </v-btn>
+          <v-spacer />
+          <span class="text-caption text-medium-emphasis align-self-center">
+            {{ $formatMessage(fork.media.batchHint) }}
+          </span>
+        </div>
+      </v-card-text>
+    </v-card>
+
+    <!-- 失败样本 -->
+    <v-card v-if="failedSamples.length" class="mb-4">
+      <v-card-text>
+        <div class="text-label-large mb-2">{{ $formatMessage(fork.media.recentFailures) }}</div>
+        <v-list density="compact" class="pa-0">
+          <v-list-item v-for="b in failedSamples" :key="b.id" :to="`/books/${b.id}`">
+            <v-list-item-title class="text-body-2">{{ b.name }}</v-list-item-title>
+            <v-list-item-subtitle class="text-caption">
+              {{ b.seriesTitle || $formatMessage(fork.media.single) }} ·
+              {{ b.media?.mediaProfile || $formatMessage(fork.media.unknownFormat) }}
+            </v-list-item-subtitle>
+          </v-list-item>
+        </v-list>
+      </v-card-text>
+    </v-card>
+
+    <!-- 相关页面 -->
+    <div class="d-flex flex-wrap ga-2">
+      <v-btn to="/media/missing-posters" variant="text" prepend-icon="i-mdi:image-off">
+        {{ $formatMessage(fork.media.missingPosters) }}
+      </v-btn>
+      <v-btn to="/media/duplicate-files" variant="text" prepend-icon="i-mdi:file-multiple">
+        {{ $formatMessage(fork.media.duplicateFiles) }}
+      </v-btn>
+    </div>
+
+    <v-dialog v-model="dialog" max-width="480">
+      <v-card>
+        <v-card-title class="text-subtitle-1">{{ $formatMessage(fork.media.confirmTitle) }}</v-card-title>
+        <v-card-text>
+          {{ $formatMessage(fork.media.confirmBody, { label: dialogLabel }) }}
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="dialog = false">{{ $formatMessage(fork.media.cancel) }}</v-btn>
+          <v-btn color="primary" variant="flat" :loading="running !== ''" @click="runBatch">{{ $formatMessage(fork.media.start) }}</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-snackbar v-model="snackbar" :timeout="3000">{{ snackbarText }}</v-snackbar>
   </v-container>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
-import { useQuery } from '@pinia/colada'
+import { computed, onMounted, ref } from 'vue'
+import { useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { komgaGetBooks } from '@/generated/openapi'
 import { filterToQuery } from '@/functions/filter'
 import { enrichRouteQuery } from '@/functions/router'
 
+const intl = useIntl()
+
 const statuses = ['UNKNOWN', 'READY', 'ERROR', 'UNSUPPORTED'] as const
+type Status = (typeof statuses)[number]
+
 const counts = ref<Record<string, number | undefined>>({})
+const countsError = ref(false)
+const reloading = ref(false)
+const total = ref<number | undefined>(undefined)
+const failedSamples = ref<Array<Record<string, any>>>([])
+const running = ref<'' | Status>('')
+const dialog = ref(false)
+const dialogStatus = ref<Status>('UNKNOWN')
+const dialogLabel = ref(intl.formatMessage(fork.media.unknown))
+const snackbar = ref(false)
+const snackbarText = ref('')
 
 const rows = statuses.map((status) => ({
   status,
   label: {
-    UNKNOWN: '待分析',
-    READY: '已分析',
-    ERROR: '分析失败',
-    UNSUPPORTED: '格式不支持',
+    UNKNOWN: intl.formatMessage(fork.media.unknown),
+    READY: intl.formatMessage(fork.media.ready),
+    ERROR: intl.formatMessage(fork.media.error),
+    UNSUPPORTED: intl.formatMessage(fork.media.unsupported),
   }[status],
   link: enrichRouteQuery(
     { name: '/libraries/[viewId]/books', params: { viewId: 'all' }, replace: true } as const,
@@ -70,20 +168,93 @@ const rows = statuses.map((status) => ({
   ),
 }))
 
-for (const status of statuses) {
-  // 每类只取 1 条，只要 totalElements
-  useQuery(() => ({
-    key: ['fork-media-count', status],
-    query: async () => {
-      const data = await komgaGetBooks({
-        body: { condition: { allOf: [{ mediaStatus: { operator: 'is', value: status } }] } },
-        query: { page: 0, size: 1 },
-      })
-      counts.value[status] = data?.totalElements ?? 0
-      return data
-    },
-  }))
+const analyzedPercent = computed(() => {
+  if (!total.value) return 0
+  return Math.round(((counts.value.READY ?? 0) / total.value) * 100)
+})
+
+function percentOf(n: number | undefined) {
+  if (!n || !total.value) return ''
+  return `· ${((n / total.value) * 100).toFixed(1)}%`
 }
+
+async function loadCounts() {
+  // 四类计数并发请求，避免 4 个 RTT 串行
+  const results = await Promise.all(
+    statuses.map(async (status) => {
+      try {
+        const data = await komgaGetBooks({
+          body: { condition: { allOf: [{ mediaStatus: { operator: 'is', value: status } }] } },
+          query: { page: 0, size: 1 },
+        })
+        return data?.totalElements ?? 0
+      } catch {
+        return null
+      }
+    }),
+  )
+  countsError.value = results.some((r) => r === null)
+  statuses.forEach((status, i) => {
+    const v = results[i]
+    if (v !== null) counts.value[status] = v
+  })
+  // 总数用四类之和，避免额外一次全库 count（41 万行的 count 很贵）
+  total.value = statuses.reduce((sum, s) => sum + (counts.value[s] ?? 0), 0)
+}
+
+async function reloadCounts() {
+  reloading.value = true
+  try {
+    await Promise.all([loadCounts(), loadFailedSamples()])
+  } finally {
+    reloading.value = false
+  }
+}
+
+async function loadFailedSamples() {
+  try {
+    const data = await komgaGetBooks({
+      body: { condition: { allOf: [{ mediaStatus: { operator: 'is', value: 'ERROR' } }] } },
+      query: { page: 0, size: 5 },
+    })
+    failedSamples.value = (data?.content ?? []) as Array<Record<string, any>>
+  } catch {
+    failedSamples.value = []
+  }
+}
+
+function confirmBatch(status: Status, label: string) {
+  dialogStatus.value = status
+  dialogLabel.value = label
+  dialog.value = true
+}
+
+async function runBatch() {
+  dialog.value = false
+  running.value = dialogStatus.value
+  try {
+    const res = await fetch(
+      `/api/v1/media-analysis/analyze-batch?status=${dialogStatus.value}&limit=50`,
+      { method: 'POST', credentials: 'same-origin' },
+    )
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = (await res.json()) as { queued: number }
+    snackbarText.value = data.queued
+      ? intl.formatMessage(fork.media.queued, { n: data.queued })
+      : intl.formatMessage(fork.media.noneMatched)
+    snackbar.value = true
+    await loadCounts()
+  } catch {
+    snackbarText.value = intl.formatMessage(fork.media.submitFailed)
+    snackbar.value = true
+  } finally {
+    running.value = ''
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([loadCounts(), loadFailedSamples()])
+})
 </script>
 
 <route lang="yaml">

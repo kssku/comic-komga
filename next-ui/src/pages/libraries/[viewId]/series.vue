@@ -5,43 +5,86 @@
     </template>
 
     <template #append>
-      <div class="d-flex ga-2">
-        <!--  CUSTOM FORK: LANraragi keeps single-volume works ("oneshots") apart from
-              multi-volume series; Komga only offers that as a checkbox in the filter drawer.
-              This toggle drives the very same filter, so the two stay in sync.  -->
-        <v-btn-toggle
-          v-model="oneshotFilter"
-          class="d-none d-md-inline-flex"
-          mandatory
-          density="compact"
-          variant="outlined"
-          divided
-        >
-          <v-btn
-            v-for="option in oneshotFilterOptions"
-            :key="option.value"
-            size="small"
-            :value="option.value"
-            :text="$formatMessage(option.message)"
+      <div class="page-toolbar pe-2">
+        <!-- 宽屏：控件全平铺；窄屏（<md）：只留筛选 + 「更多」溢出菜单，避免工具栏溢出 -->
+        <template v-if="display.mdAndUp.value">
+          <v-btn-toggle
+            v-model="oneshotFilter"
+            mandatory
+            density="compact"
+            variant="outlined"
+            divided
+          >
+            <v-btn
+              v-for="option in oneshotFilterOptions"
+              :key="option.value"
+              size="small"
+              :value="option.value"
+              :text="$formatMessage(option.message)"
+            />
+          </v-btn-toggle>
+
+          <PosterSizeSlider />
+
+          <PresentationSelector
+            v-model="presentationMode"
+            :modes="['grid', 'list']"
+            toggle
           />
-        </v-btn-toggle>
 
-        <PosterSizeSlider />
+          <PageSizeSelector
+            v-if="isBrowsingPaged"
+            v-model="appStore.browsingPageSize"
+            allow-unpaged
+          />
 
-        <PresentationSelector
-          v-if="display.smAndUp.value"
-          v-model="presentationMode"
-          :modes="['grid', 'list']"
-          toggle
-        />
+          <PagingSelector v-model="appStore.browsingPaging" />
+        </template>
 
-        <PageSizeSelector
-          v-if="isBrowsingPaged"
-          v-model="appStore.browsingPageSize"
-          allow-unpaged
-        />
-
-        <PagingSelector v-model="appStore.browsingPaging" />
+        <v-menu v-else>
+          <template #activator="{ props }">
+            <v-icon-btn
+              v-bind="props"
+              v-ktooltip:bottom="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              icon="i-mdi:dots-vertical"
+              :aria-label="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+            />
+          </template>
+          <v-card
+            class="pa-3 d-flex flex-column ga-3"
+            min-width="260"
+          >
+            <v-btn-toggle
+              v-model="oneshotFilter"
+              mandatory
+              density="compact"
+              variant="outlined"
+              divided
+            >
+              <v-btn
+                v-for="option in oneshotFilterOptions"
+                :key="option.value"
+                size="small"
+                :value="option.value"
+                :text="$formatMessage(option.message)"
+              />
+            </v-btn-toggle>
+            <div class="d-flex ga-2 align-center justify-end">
+              <PresentationSelector
+                v-model="presentationMode"
+                :modes="['grid', 'list']"
+                toggle
+              />
+              <PageSizeSelector
+                v-if="isBrowsingPaged"
+                v-model="appStore.browsingPageSize"
+                allow-unpaged
+              />
+              <PagingSelector v-model="appStore.browsingPaging" />
+            </div>
+            <PosterSizeSlider />
+          </v-card>
+        </v-menu>
 
         <FilterButton
           :count="filtersCountAll"

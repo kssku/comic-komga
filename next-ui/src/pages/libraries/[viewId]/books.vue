@@ -5,16 +5,41 @@
     </template>
 
     <template #append>
-      <div class="d-flex ga-2">
-        <PosterSizeSlider />
+      <div class="page-toolbar pe-2">
+        <template v-if="display.mdAndUp.value">
+          <PosterSizeSlider />
+          <PageSizeSelector
+            v-if="appStore.isBrowsingPaged"
+            v-model="appStore.browsingPageSize"
+            allow-unpaged
+          />
+          <PagingSelector v-model="appStore.browsingPaging" />
+        </template>
 
-        <PageSizeSelector
-          v-if="appStore.isBrowsingPaged"
-          v-model="appStore.browsingPageSize"
-          allow-unpaged
-        />
-
-        <PagingSelector v-model="appStore.browsingPaging" />
+        <v-menu v-else>
+          <template #activator="{ props }">
+            <v-icon-btn
+              v-bind="props"
+              v-ktooltip:bottom="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              icon="i-mdi:dots-vertical"
+              :aria-label="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+            />
+          </template>
+          <v-card
+            class="pa-3 d-flex flex-column ga-3 align-stretch"
+            min-width="240"
+          >
+            <div class="d-flex ga-2 align-center justify-end">
+              <PageSizeSelector
+                v-if="appStore.isBrowsingPaged"
+                v-model="appStore.browsingPageSize"
+                allow-unpaged
+              />
+              <PagingSelector v-model="appStore.browsingPaging" />
+            </div>
+            <PosterSizeSlider />
+          </v-card>
+        </v-menu>
 
         <FilterButton
           :count="filtersCountAll"

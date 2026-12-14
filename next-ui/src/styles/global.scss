@@ -48,3 +48,27 @@
         pointer-events: none;
     }
 }
+
+/* ── 设计 token（2026-12-15 P1，与 Vuetify md3 blueprint 共存）── */
+:root {
+    --k-space-1: 4px;
+    --k-space-2: 8px;
+    --k-space-3: 12px;
+    --k-space-4: 16px;
+    --k-space-6: 24px;
+    --k-radius-sm: 4px;
+    --k-radius-md: 8px;
+    --k-radius-lg: 12px;
+    --k-toolbar-gap: 8px;
+}
+
+.status-strip {
+    width: 100%;
+}
+
+.page-toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--k-toolbar-gap);
+    flex-wrap: nowrap;
+}

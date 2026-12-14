@@ -197,10 +197,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useIntl } from 'vue-intl'
 import { useDownloadTuning, apiJson, DOWNLOAD_API } from '@/composables/download'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import { usePolling } from '@/composables/usePolling'
 
 const intl = useIntl()
 
@@ -241,26 +242,33 @@ const speedText = computed(() =>
   cd2Speed.value > 0 ? `${(cd2Speed.value / 1048576).toFixed(1)} MB/s` : '—',
 )
 
+let cd2Init = false
 async function loadCd2() {
-  try {
-    const cfg = await apiJson<{ maxUploadThreads: number | null }>(`${DOWNLOAD_API}/cd2/config`)
-    savedThreads.value = cfg.maxUploadThreads
-    threads.value = cfg.maxUploadThreads ?? 4
-    cd2Reachable.value = true
-  } catch {
-    cd2Reachable.value = false
-  }
-  try {
-    const up = await apiJson<{
+  // 两个接口并行拿；配置只在首次同步进输入框，避免轮询把用户正在改的线程数冲掉
+  const [cfgR, upR] = await Promise.allSettled([
+    apiJson<{ maxUploadThreads: number | null }>(`${DOWNLOAD_API}/cd2/config`),
+    apiJson<{
       totalCount: number
       bytesPerSecond?: number
       files?: typeof cd2Files.value
-    }>(`${DOWNLOAD_API}/cd2/uploads`)
+    }>(`${DOWNLOAD_API}/cd2/uploads`),
+  ])
+  if (cfgR.status === 'fulfilled') {
+    const cfg = cfgR.value
+    savedThreads.value = cfg.maxUploadThreads
+    if (!cd2Init) {
+      threads.value = cfg.maxUploadThreads ?? 4
+      cd2Init = true
+    }
+    cd2Reachable.value = true
+  } else {
+    cd2Reachable.value = false
+  }
+  if (upR.status === 'fulfilled') {
+    const up = upR.value
     cd2Count.value = up.totalCount
     cd2Speed.value = up.bytesPerSecond ?? 0
     cd2Files.value = up.files ?? []
-  } catch {
-    /* ignore */
   }
 }
 
@@ -348,8 +356,9 @@ async function doReset() {
 }
 
 load()
-loadCd2()
-// 有在传的文件时 5s 刷一次，平时 15s
-const cd2Timer = setInterval(loadCd2, 5000)
-onBeforeUnmount(() => clearInterval(cd2Timer))
+// CD2 状态：有在传的文件时 5s 刷一次，空闲 15s；页面隐藏再降到 60s（usePolling 管可见性 + 防叠加）
+usePolling(loadCd2, {
+  interval: () => (cd2Files.value.length > 0 ? 5000 : 15000),
+  hiddenInterval: 60000,
+})
 </script>

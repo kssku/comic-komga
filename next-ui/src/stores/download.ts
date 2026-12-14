@@ -58,6 +58,7 @@ export const useDownloadStore = defineStore('download', () => {
 
   let lastDoneBytes = 0
   let lastTs = 0
+  let lastSlowAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let subscribers = 0
   let running = false
@@ -215,7 +216,14 @@ export const useDownloadStore = defineStore('download', () => {
     if (!running) {
       running = true
       try {
-        await Promise.all([loadQueue(), loadStats(), loadUploadStatus(), loadIntegrityStatus()])
+        const tasks: Promise<unknown>[] = [loadQueue(), loadStats()]
+        // upload-status / integrity-status 变化慢（上传器周期轮询、完整性巡检 4:20 一次），
+        // 30s 刷一次就够，别跟队列的 5s 一起打 4 个接口
+        if (Date.now() - lastSlowAt >= 30000) {
+          lastSlowAt = Date.now()
+          tasks.push(loadUploadStatus(), loadIntegrityStatus())
+        }
+        await Promise.all(tasks)
       } finally {
         running = false
       }

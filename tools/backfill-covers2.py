@@ -166,6 +166,15 @@ if not claimed:
 ok = fail = 0
 done_keys = []
 done_ids = []
+failed_rows = []
+
+
+def flush_failed():
+    if not failed_rows:
+        return
+    vals = ",".join(f"({tid},'{str(err)[:100].replace(chr(39), chr(39) * 2)}')" for tid, err in failed_rows)
+    psql(f"update cover_tasks ct set state='failed', err = v.err from (values {vals}) as v(id, err) where ct.id = v.id")
+    failed_rows.clear()
 for row in claimed:
     parts = row.split("|", 4)
     if len(parts) < 5:
@@ -218,11 +227,14 @@ for row in claimed:
             done_keys.clear()
     except Exception as e:
         fail += 1
-        psql(f"update cover_tasks set state='failed', err='{str(e)[:100].replace(chr(39),'')}' where id={tid}")
+        failed_rows.append((tid, str(e)[:100]))
+        if len(failed_rows) >= 30:
+            flush_failed()
 
 if done_ids:
     psql(f"update cover_tasks set state='done' where id in ({','.join(done_ids)})")
 if done_keys:
     vals = ",".join(f"('{k}')" for k in done_keys)
     psql(f"insert into cover_keys(k) values {vals} on conflict do nothing")
+flush_failed()
 print(f"成功 {ok}，失败 {fail}", flush=True)

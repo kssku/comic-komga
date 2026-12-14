@@ -55,7 +55,7 @@ if [ "$DEPLOY" = "1" ]; then
     cp -a komga.jar komga.jar.bak-$TS
     mv komga.jar.new komga.jar
     docker restart komga >/dev/null
-    for i in \$(seq 1 40); do
+    for i in \$(seq 1 80); do
       code=\$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:25600/ || true)
       [ \"\$code\" = 200 ] && { echo \"komga UP after \$((i*3))s\"; exit 0; }
       sleep 3

@@ -293,5 +293,6 @@ async function load() {
   }
 }
 
-usePolling(load, { interval: 5000 })
+// 后端 ServerMetricsService 每 15s 才 sample 一次；5s 轮询拿到的是同一份 ~50KB 快照
+usePolling(load, { interval: 15000 })
 </script>

@@ -3,7 +3,7 @@ create table cover_tasks as
 select row_number() over () as id,
        a.site,
        a.rel_path,
-       coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) as cid,
+       case when a.site='pica' then nullif(a.work_id,'') else coalesce(nullif(a.volume_id,''), nullif(a.work_id,'')) end as cid,
        coalesce(w.cover,'') as stored_cover
   from comic_meta.archive_file a
   left join comic_meta.work w on w.site = a.site and w.work_id = a.work_id

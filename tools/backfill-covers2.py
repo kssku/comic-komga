@@ -128,7 +128,7 @@ def candidates(site, stored):
     return [absolute(stored)]
 
 
-def fetch(url, use_auth, proxy=False):
+def fetch(url, use_auth, proxy=False, timeout=15):
     global _proxy_idx
     headers = {"X-API-Key": API_KEY} if use_auth else {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7)"}
     if proxy:
@@ -140,7 +140,7 @@ def fetch(url, use_auth, proxy=False):
         opener = urllib.request.build_opener()
     req = urllib.request.Request(url, headers=headers)
     try:
-        with opener.open(req, timeout=15) as r:
+        with opener.open(req, timeout=timeout) as r:
             body = r.read()
             # 空 body（如 jm 端点偶发 200 空响应）按失败处理，别写空文件
             if not body:
@@ -183,9 +183,12 @@ for row in claimed:
     proxy_modes = (False,) if site == "jm" else (False, True)
     data = ctype = None
     for i, url in enumerate(urls):
-        for use_proxy in proxy_modes:
+        is_api = url.startswith(API)
+        # 本地 API 不走代理（127.0.0.1 通过代理必失败），并给足超时：
+        # pica 端点内部要走 detail + 取图，实测单次 9s，64 路并发下 15s 不够会误判失败
+        for use_proxy in ((False,) if is_api else proxy_modes):
             try:
-                payload, ct = fetch(url, url.startswith(API), proxy=use_proxy)
+                payload, ct = fetch(url, is_api, proxy=use_proxy, timeout=90 if is_api else 15)
                 if payload:
                     data, ctype = payload, ct
                     break

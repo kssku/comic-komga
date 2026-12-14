@@ -98,6 +98,8 @@ class SecurityConfiguration(
             "/opds/v2/auth",
             // KOReader user creation
             "/koreader/users/create",
+            // CUSTOM FORK 2026-12-11: 下载并发热调开关（内网使用，无需登录）
+            "/api/v1/download/native/tuning",
           ).permitAll()
 
         // all other endpoints are restricted to authenticated users

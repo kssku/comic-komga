@@ -130,7 +130,8 @@ class RegisterBookController(
     // 且软删的书不会出现在「未删除」列表里，会退化成再插一条 → 撞主键。
     val probedBook = fileSystemScanner.bookWithoutStat(filePath, library.root)
     if (bookRepository.findByIdOrNull(probedBook.id) != null) {
-      return RegisterResponse(status = "existed", message = "该书已登记")
+      // CUSTOM FORK 2026-12-13：把 bookId 一起返回，上传器拿到才能顺手触发分析/封面
+      return RegisterResponse(status = "existed", bookId = probedBook.id, message = "该书已登记")
     }
 
 
@@ -154,11 +155,21 @@ class RegisterBookController(
         } else {
           java.net.URI("file", "", seriesPath.toString() + "/", null).toURL()
         }
+      // CUSTOM FORK 2026-12-14：多卷作品的系列名用元数据里的「作品标题」，
+      // 否则会退化成目录名（pica 的目录名是 24 位 id）。
+      val workTitle =
+        if (isOneshot) {
+          null
+        } else {
+          val site0 = comicMetaRepository.siteForPath(filePath)
+          val wid = seriesPath.fileName?.toString()
+          if (site0 != null && !wid.isNullOrBlank()) comicMetaRepository.findWorkTitle(site0, wid) else null
+        }
       val seriesName =
         if (isOneshot) {
           filePath.nameWithoutExtension
         } else {
-          seriesPath.fileName?.toString() ?: seriesUrl.toString()
+          workTitle ?: seriesPath.fileName?.toString() ?: seriesUrl.toString()
         }
       val series =
         seriesRepository.findNotDeletedByLibraryIdAndUrlOrNull(library.id, seriesUrl)
@@ -181,14 +192,26 @@ class RegisterBookController(
         // 目录名查不到就只剩数字标题。
         val site = comicMetaRepository.siteForPath(filePath)
         val relPath = comicMetaRepository.relPathFor(filePath)
-        val patch = if (site != null && relPath != null) comicMetaRepository.findBookMetadataForPath(site, relPath) else null
+        var patch = if (site != null && relPath != null) comicMetaRepository.findBookMetadataForPath(site, relPath) else null
+        // CUSTOM FORK 2026-12-13：下载器写的是 comic_meta.work(site, work_id=作品 id)，
+        // 没有 archive_file.rel_path，按路径查不到 → 书名会退化成数字 id。
+        // 单行本用文件名、多卷用目录名当 comicId 再查一次。
+        if (patch == null && site != null) {
+          val comicIdCandidate = if (isOneshot) filePath.nameWithoutExtension else seriesPath.fileName?.toString()
+          if (!comicIdCandidate.isNullOrBlank()) {
+            patch = comicMetaRepository.findBookMetadata(site, comicIdCandidate)
+          }
+        }
         if (patch != null) {
           seriesMetadataRepository.findByIdOrNull(series.id)?.let { meta ->
             seriesMetadataRepository.update(
               meta.copy(
                 // CUSTOM FORK (2026-11-30)：尊重用户的锁定开关。
                 // 原来直接覆盖，用户锁过的标题每导出一卷就被改写一次。
-                title = if (meta.titleLock) meta.title else (patch.title ?: meta.title),
+                // 多卷作品用作品标题，别用 volume.title（那是「第 N 話」）；
+                // 顺手锁住，避免元数据 provider 用 volume.title 又把它覆盖回去。
+                title = if (meta.titleLock) meta.title else ((if (isOneshot) patch.title else workTitle) ?: meta.title),
+                titleLock = meta.titleLock || !isOneshot,
                 summary = if (meta.summaryLock) meta.summary else (patch.summary ?: meta.summary),
                 tags = meta.tags + (patch.tags ?: emptySet()),
               ),

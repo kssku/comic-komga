@@ -40,6 +40,7 @@ class DownloadExecutor(
   private val registerBookController: org.gotson.komga.interfaces.api.rest.RegisterBookController,
   private val mediaRepository: org.gotson.komga.domain.persistence.MediaRepository,
   private val comicMetaWriter: ComicMetaWriter,
+  private val tuning: DownloadTuning,
 
   @param:Value("\${komga.download.output-root:/content}")
   private val outputRoot: String,
@@ -48,8 +49,15 @@ class DownloadExecutor(
   // CUSTOM FORK: wnacg 图床的 TLS 指纹会拒掉 JVM 客户端，改由本机取图服务代取
   @param:Value("\${komga.download.wnacg.fetch-proxy:http://192.168.31.154:8899/fetch?u=}")
   private val wnacgFetchProxy: String = "",
+  // CUSTOM FORK 2026-12-14：pica 图床（storage1/storage-b）同样被 DNS 污染，
+  // 且只有 Cloudflare 边缘 IP 能取到图 —— 统一走本机 helper（DoH + curl --resolve）。
+  @param:Value("\${komga.download.pica.image-proxy:}")
+  private val picaImageProxy: String = "",
   @param:Value("\${komga.download.proxy:}")
   private val proxyUrl: String,
+  // CUSTOM FORK 2026-12-11: 多节点同时下载——逗号分隔的代理列表，按页轮询分摊到各节点
+  @param:Value("\${komga.download.proxies:}")
+  private val proxiesRaw: String = "",
   // jm 图片 CDN 按区域下发，非 CN 出口拿不到图；默认直连
   @param:Value("\${komga.download.jm.image-proxy:}")
   private val jmImageProxy: String = "",
@@ -59,6 +67,9 @@ class DownloadExecutor(
   private val concurrency: Int,
   @param:Value("\${komga.download.timeout-seconds:60}")
   private val timeoutSeconds: Long,
+  // CUSTOM FORK 2026-12-13：封面单独的超时（搜索页要快，不能按正文的 60s 等）
+  @param:Value("\${komga.download.cover-timeout-seconds:6}")
+  private val coverTimeoutSeconds: Long = 6,
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -87,6 +98,7 @@ class DownloadExecutor(
     comicId: String,
     chapterId: String?,
     imgRoots: List<String> = emptyList(),
+    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
   ): Result {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
     // CUSTOM FORK: 已下载过的书直接跳过，避免重复占用带宽与重复登记。
@@ -101,7 +113,7 @@ class DownloadExecutor(
     try {
       val descrambler = jmDescrambler(source, chapterId ?: comicId)
       val proxy = if (sourceId == "jm") jmImageProxy else null
-      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId)
+      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress)
       val bucket = bucketOfComic(source, comicId)
       val cbz = packOneshot(sourceId, comicId, files, bucket)
       writeCoverMirror(cbz, files)
@@ -134,6 +146,9 @@ class DownloadExecutor(
     sourceId: String,
     seriesId: String,
     imgRoots: List<String> = emptyList(),
+    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    // CUSTOM FORK 2026-12-13：系列任务按「第几章」上报，队列才能显示进度
+    onChapter: ((done: Int, total: Int) -> Unit)? = null,
   ): SeriesResult {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
     val chapters = source.chapters(seriesId)
@@ -153,17 +168,20 @@ class DownloadExecutor(
     chapters.forEachIndexed { idx, ch ->
       if (comicMetaWriter.exists(sourceId, seriesId, ch.id)) {
         logger.info("章节已存在，跳过 {}/{} {}", idx + 1, chapters.size, ch.id)
+        runCatching { onChapter?.invoke(idx + 1, chapters.size) }
         return@forEachIndexed
       }
       val result =
         runCatching {
-          val pages = source.pages(ch.id, seriesId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
+          // CUSTOM FORK 2026-12-14 FIX：接口契约是 pages(comicId, chapterId)，
+          // 原来传成 (ch.id, seriesId)，pica 报 400 invalid id、wnacg/jm 也会取错章节。
+          val pages = source.pages(seriesId, ch.id).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
           if (pages.isEmpty()) throw IllegalStateException("章节 ${ch.id} 没有图片")
           val tmp = Files.createTempDirectory("komga-dl-")
           try {
             val descrambler = jmDescrambler(source, ch.id)
             val proxy = if (sourceId == "jm") jmImageProxy else null
-            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId)
+            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -191,6 +209,7 @@ class DownloadExecutor(
           }
         }
 
+      runCatching { onChapter?.invoke(idx + 1, chapters.size) }
       if (result.isFailure) {
         val msg = "第 ${idx + 1} 章失败：${result.exceptionOrNull()?.message}"
         logger.warn(msg)
@@ -291,17 +310,63 @@ class DownloadExecutor(
     proxyOverride: String? = null,
     descrambler: ((Path, String) -> Unit)? = null,
     sourceId: String = "",
+    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
   ): List<Path> {
     val proxy = proxyOverride ?: proxyUrl
-    // wnacg 走本机取图服务时，helper 请求必须**直连**（经代理会 502/超时）
-    val useHelper = sourceId == "wnacg" && wnacgFetchProxy.isNotBlank()
-    val client = httpClient(if (useHelper) "" else proxy)
+    // wnacg / pica 走本机取图服务时，helper 请求必须**直连**（经代理会 502/超时）
+    val helperPrefix =
+      when {
+        sourceId == "wnacg" && wnacgFetchProxy.isNotBlank() -> wnacgFetchProxy
+        sourceId == "pica" && picaImageProxy.isNotBlank() -> picaImageProxy
+        else -> ""
+      }
+    val useHelper = helperPrefix.isNotBlank()
+    // CUSTOM FORK 2026-12-11: 代理列表按页轮询，一条任务即可同时占用多个节点
+    val proxyPool =
+      if (!useHelper && proxyOverride == null && proxiesRaw.isNotBlank()) {
+        proxiesRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }.ifEmpty { listOf(proxy) }
+      } else {
+        listOf(proxy)
+      }
+    val clients = proxyPool.associateWith { httpClient(if (useHelper) "" else it) }
+    // 2026-12-11: 页级进度（0=待下 1=完成 2=失败），节流 1s 回写数据库
+    val pageStates = java.util.concurrent.atomic.AtomicIntegerArray(pages.size)
+    val lastEmit = java.util.concurrent.atomic.AtomicLong(0)
+    fun emit(force: Boolean = false) {
+      val cb = progress ?: return
+      val now = System.currentTimeMillis()
+      if (!force && now - lastEmit.get() < 1000) return
+      if (!lastEmit.compareAndSet(lastEmit.get(), now) && !force) return
+      var done = 0
+      var failed = 0
+      val sb = StringBuilder()
+      for (idx in 0 until pageStates.length()) {
+        when (pageStates.get(idx)) {
+          1 -> done++
+          2 -> failed++
+        }
+        if (pageStates.get(idx) != 0) {
+          if (sb.isNotEmpty()) sb.append(',')
+          sb.append(idx).append(':').append(pageStates.get(idx))
+        }
+      }
+      // 取消是协作式的：回调抛 CancellationException 时不能被吞掉，否则取消不生效
+      try {
+        cb(done, failed, pageStates.length(), sb.toString())
+      } catch (e: java.util.concurrent.CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // 进度上报失败不影响下载
+      }
+    }
     // CUSTOM FORK: 按源给并发。pica 有 ~1 req/s 的 IP 限速，保持 2；
     // wnacg/jm 的图床能吃 4 路并发，页面下载快一倍（每线程成功后再 sleep 150ms 限流）。
+    // 2026-12-11: 并发改成运行时可变（DownloadTuning），不再需要重启
+    val cur = tuning.images.get()
     val workers = when (sourceId) {
-      "wnacg" -> maxOf(concurrency, 10)
-      "jm" -> maxOf(concurrency, 6)
-      else -> concurrency
+      "wnacg" -> maxOf(cur, 1)
+      "jm" -> maxOf(cur, 1)
+      else -> cur
     }
     val pool = Executors.newFixedThreadPool(workers)
     try {
@@ -327,7 +392,7 @@ class DownloadExecutor(
                 // （Remote host terminated handshake）；改由本机取图服务用浏览器指纹代取。
                 val finalUrl =
                   if (useHelper) {
-                    wnacgFetchProxy + java.net.URLEncoder.encode(candidate, Charsets.UTF_8)
+                    helperPrefix + java.net.URLEncoder.encode(candidate, Charsets.UTF_8)
                   } else {
                     candidate
                   }
@@ -343,10 +408,12 @@ class DownloadExecutor(
                       .header("Referer", "https://www.wnacg.com/")
                       .GET()
                       .build()
-                  val resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target))
+                  val resp = clients.getValue(proxyPool[i % proxyPool.size]).send(req, HttpResponse.BodyHandlers.ofFile(target))
                   if (resp.statusCode() in 200..299) {
                     descrambler?.let { it(target, url) }
-                    Thread.sleep(150) // 站点限流敏感：成功也留一点间隔
+                    pageStates.set(i, 1)
+                    emit()
+                    Thread.sleep(300) // 站点限流敏感：成功也留间隔
                     return@Callable target
                   }
                   if (resp.statusCode() == 403) {
@@ -361,11 +428,25 @@ class DownloadExecutor(
                   Thread.sleep(300L)
                 }
               }
+              pageStates.set(i, 2)
+              emit()
               throw lastError ?: IllegalStateException("图片 $i 下载失败")
             },
           )
         }
-      return futures.map { it.get(timeoutSeconds + 30, TimeUnit.SECONDS) }
+      return try {
+        futures.map {
+          try {
+            it.get(timeoutSeconds + 30, TimeUnit.SECONDS)
+          } catch (e: java.util.concurrent.ExecutionException) {
+            val cause = e.cause
+            if (cause is java.util.concurrent.CancellationException) throw cause
+            throw (cause as? Exception ?: e)
+          }
+        }
+      } finally {
+        runCatching { emit(force = true) }
+      }
     } finally {
       pool.shutdownNow()
     }
@@ -490,6 +571,38 @@ class DownloadExecutor(
     }
   }
 
+  private data class CachedCover(val bytes: ByteArray?, val expiresAt: Long)
+
+  private val coverCache = java.util.concurrent.ConcurrentHashMap<String, CachedCover>()
+  private val coverLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+  /**
+   * CUSTOM FORK 2026-12-13：封面带内存缓存 + 单飞（同一本书并发只取一次）。
+   *
+   * 搜索页一屏 12~18 张封面，原先每次都回源站 + 逐个尝试 6 个候选域名，
+   * 慢的时候一个请求占 20~60s，直接把 Tomcat 线程占满。命中缓存 0ms，未命中最多 6s。
+   */
+  fun fetchCoverCached(
+    sourceId: String,
+    comicId: String,
+    imgRoots: List<String>,
+  ): ByteArray? {
+    val key = "$sourceId/$comicId"
+    val now = System.currentTimeMillis()
+    coverCache[key]?.let { if (it.expiresAt > now) return it.bytes }
+    val lock = coverLocks.computeIfAbsent(key) { Any() }
+    synchronized(lock) {
+      val fresh = System.currentTimeMillis()
+      coverCache[key]?.let { if (it.expiresAt > fresh) return it.bytes }
+      val bytes = runCatching { fetchCover(sourceId, comicId, imgRoots) }.getOrNull()
+      if (coverCache.size > 600) coverCache.entries.removeIf { it.value.expiresAt < fresh }
+      if (coverCache.size > 800) coverCache.clear()
+      coverCache[key] = CachedCover(bytes, fresh + if (bytes != null) 2 * 3600_000L else 5 * 60_000L)
+      coverLocks.remove(key)
+      return bytes
+    }
+  }
+
   /**
    * 封面字节（服务端代取，避免「封面池直连、正文池走代理」的不一致）。
    *
@@ -504,6 +617,21 @@ class DownloadExecutor(
   ): ByteArray? {
     val source = sources.byId(sourceId) ?: return null
     val proxy = if (sourceId == "jm") jmImageProxy else proxyUrl
+    // CUSTOM FORK 2026-12-13：wnacg 封面和正文一样走本机取图服务（直连 helper），
+    // 走 mihomo 7890 时 t4.* 全部连不通（实测 000/5s），封面因此全是空白。
+    val coverHelper =
+      when {
+        sourceId == "wnacg" && wnacgFetchProxy.isNotBlank() -> wnacgFetchProxy
+        sourceId == "pica" && picaImageProxy.isNotBlank() -> picaImageProxy
+        else -> ""
+      }
+    val coverProxy = if (coverHelper.isNotBlank()) "" else proxy
+    fun grab(url: String): ByteArray? =
+      getBytes(
+        if (coverHelper.isNotBlank()) coverHelper + java.net.URLEncoder.encode(url, Charsets.UTF_8) else url,
+        coverProxy,
+        coverTimeoutSeconds,
+      )
 
     val candidates: List<String> =
       if (source is org.gotson.komga.download.jm.JmSource) {
@@ -512,18 +640,21 @@ class DownloadExecutor(
         buildList {
           val raw = (runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String)
           val absolute = raw?.let { if (it.startsWith("//")) "https:$it" else it }
-          absolute?.let { add(it) }
-          // wnacg 的封面在 t4.{根域} 上：原域名不可达时，换到国内可用的 wnimg*.cfd 族
+          // CUSTOM FORK 2026-12-13：wnacg 原域名 t4.wnacg.download 现在基本连不通（要等满超时），
+          // 镜像根域 0.4~1.8s 就回图 —— 先试镜像，原域名放最后兜底。
           if (sourceId == "wnacg" && absolute != null) {
             val uri = URI.create(absolute)
             val query = uri.rawQuery?.let { "?$it" } ?: ""
             val roots = imgRoots.ifEmpty { listOf("wnimg2.cfd") }
             roots.forEach { add("https://t4.$it${uri.rawPath}$query") }
+            add(absolute)
+          } else {
+            absolute?.let { add(it) }
           }
         }
       }
     for (url in candidates) {
-      val got = runCatching { getBytes(url, proxy) }.getOrElse { null }
+      val got = runCatching { grab(url) }.getOrElse { null }
       if (got != null) return got
     }
 
@@ -531,7 +662,7 @@ class DownloadExecutor(
     runCatching {
       val first = source.pages(comicId, null).firstOrNull() ?: return null
       val url = normalizeImageUrl(first, imgRoots, 0)
-      return getBytes(url, proxy)
+      return grab(url)
     }
     return null
   }
@@ -539,11 +670,12 @@ class DownloadExecutor(
   private fun getBytes(
     url: String,
     proxy: String,
+    timeout: Long = timeoutSeconds,
   ): ByteArray? {
     val req =
       HttpRequest
         .newBuilder(URI.create(url))
-        .timeout(Duration.ofSeconds(timeoutSeconds))
+        .timeout(Duration.ofSeconds(timeout))
         .header("User-Agent", UA)
         .header("Referer", "https://www.wnacg.com/")
         .GET()

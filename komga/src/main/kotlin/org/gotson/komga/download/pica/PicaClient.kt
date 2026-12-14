@@ -28,16 +28,28 @@ import javax.crypto.spec.SecretKeySpec
 class PicaClient(
   @param:Value("\${komga.download.pica.api-base:https://picaapi.picacomic.com}")
   private val apiBase: String = "https://picaapi.picacomic.com",
-  @param:Value("\${komga.download.proxy:}")
+  // CUSTOM FORK 2026-12-14：pica 必须**直连**。
+  // 走全局代理（mihomo）时，代理端自己解析 picaapi，解析结果是被污染的 IP，
+  // 表现为 `Remote host terminated the handshake`；直连 + /etc/hosts 钉 DoH 真 IP 才通。
+  @param:Value("\${komga.download.pica.proxy:}")
   private val proxyUrl: String = "",
   @param:Value("\${komga.download.timeout-seconds:30}")
   private val timeoutSeconds: Long = 30,
+  // CUSTOM FORK 2026-12-14：pica 走本机 helper（curl + DoH 钉 IP）。
+  // JVM 的 TLS 指纹会被 Cloudflare 的 pica 边缘回 handshake_failure，代理又解析到被污染的 IP；
+  // helper 用 curl 直连真 IP，实测稳定。留空则直连。
+  @param:Value("\${komga.download.pica.helper:}")
+  private val helper: String = "",
   @param:Value("\${komga.download.pica.username:}")
   private val username: String = "",
   @param:Value("\${komga.download.pica.password:}")
   private val password: String = "",
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
+
+  init {
+    logger.info("pica client init: helper='{}' proxy='{}' apiBase='{}'", helper, proxyUrl, apiBase)
+  }
   private val mapper = ObjectMapper()
   private val random = SecureRandom()
 
@@ -71,66 +83,38 @@ class PicaClient(
     val sig = sign(pathWithQuery, ts, nonce, method)
     val url = apiBase.trimEnd('/') + "/" + pathWithQuery
 
-    val builder =
-      HttpRequest
-        .newBuilder(URI.create(url))
-        .timeout(Duration.ofSeconds(timeoutSeconds))
-        .header("api-key", API_KEY)
-        .header("accept", "application/vnd.picacomic.com.v1+json")
-        .header("app-channel", "1")
-        .header("time", ts)
-        .header("nonce", nonce)
-        .header("signature", sig)
-        .header("app-version", "2.3.1.20241111")
-        .header("app-build-version", "20250144")
-        .header("app-uuid", DEVICE_UUID)
-        .header("app-platform", "android")
-        .header("image-quality", "original")
-        .header("User-Agent", "okhttp/3.8.1")
+    val headers = linkedMapOf(
+      "api-key" to API_KEY,
+      "accept" to "application/vnd.picacomic.com.v1+json",
+      "app-channel" to "1",
+      "time" to ts,
+      "nonce" to nonce,
+      "signature" to sig,
+      "app-version" to "2.3.1.20241111",
+      "app-build-version" to "20250144",
+      "app-uuid" to DEVICE_UUID,
+      "app-platform" to "android",
+      "image-quality" to "original",
+      "User-Agent" to "okhttp/3.8.1",
+    )
+    authToken?.let { headers["authorization"] = it }
+    val bodyJson = body?.let { mapper.writeValueAsString(it) }
+    if (bodyJson != null) headers["Content-Type"] = "application/json; charset=UTF-8"
 
-    authToken?.let { builder.header("authorization", it) }
-
-    if (body != null) {
-      builder.header("Content-Type", "application/json; charset=UTF-8")
-      builder.method(method, HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
-    } else {
-      builder.method(method, HttpRequest.BodyPublishers.noBody())
-    }
-
-    var resp = httpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString())
-    if (resp.statusCode() == 401 && username.isNotBlank() && path != "/auth/sign-in") {
+    var (status, text) = sendOnce(method, pathWithQuery, url, headers, bodyJson)
+    if (status == 401 && username.isNotBlank() && path != "/auth/sign-in") {
       // token 过期：重登一次再重试
       authToken = null
       login()
-      val retry =
-        HttpRequest
-          .newBuilder(URI.create(url))
-          .timeout(Duration.ofSeconds(timeoutSeconds))
-          .header("api-key", API_KEY)
-          .header("accept", "application/vnd.picacomic.com.v1+json")
-          .header("app-channel", "1")
-          .header("time", ts)
-          .header("nonce", nonce)
-          .header("signature", sig)
-          .header("app-version", "2.3.1.20241111")
-          .header("app-build-version", "20250144")
-          .header("app-uuid", DEVICE_UUID)
-          .header("app-platform", "android")
-          .header("image-quality", "original")
-          .header("User-Agent", "okhttp/3.8.1")
-          .header("authorization", authToken ?: "")
-      if (body != null) {
-        retry.header("Content-Type", "application/json; charset=UTF-8")
-        retry.method(method, HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
-      } else {
-        retry.method(method, HttpRequest.BodyPublishers.noBody())
-      }
-      resp = httpClient().send(retry.build(), HttpResponse.BodyHandlers.ofString())
+      headers["authorization"] = authToken ?: ""
+      val again = sendOnce(method, pathWithQuery, url, headers, bodyJson)
+      status = again.first
+      text = again.second
     }
-    val text = resp.body().removePrefix("\uFEFF")
+    val cleaned = text.removePrefix("\uFEFF")
     val root =
-      runCatching { mapper.readTree(text) }.getOrElse {
-        throw IllegalStateException("pica 返回非 JSON（HTTP ${resp.statusCode()}）：${text.take(120)}")
+      runCatching { mapper.readTree(cleaned) }.getOrElse {
+        throw IllegalStateException("pica 返回非 JSON（HTTP $status）：${cleaned.take(120)}")
       }
     val code = root.path("code").asInt(-1)
     if (code != 200 || root.path("data").isMissingNode || root.path("data").isNull) {
@@ -139,8 +123,46 @@ class PicaClient(
     return root.path("data")
   }
 
-  /** 账号登录，成功后缓存 token。失败抛异常。 */
-  @Synchronized
+  /** 两种传输：走本机 helper（curl 直连真 IP），或直接打 pica。 */
+  private fun sendOnce(
+    method: String,
+    pathWithQuery: String,
+    url: String,
+    headers: Map<String, String>,
+    bodyJson: String?,
+  ): Pair<Int, String> {
+    if (helper.isNotBlank()) {
+      val payload = mapper.createObjectNode()
+      payload.put("method", method)
+      payload.put("path", "/$pathWithQuery")
+      val h = payload.putObject("headers")
+      headers.forEach { (k, v) -> h.put(k, v) }
+      bodyJson?.let { payload.put("body", it) }
+      val req =
+        HttpRequest
+          .newBuilder(URI.create(helper))
+          .timeout(Duration.ofSeconds(timeoutSeconds + 10))
+          .header("Content-Type", "application/json")
+          .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
+          .build()
+      val resp = httpClient().send(req, HttpResponse.BodyHandlers.ofString())
+      val node = mapper.readTree(resp.body())
+      return node.path("status").asInt(0) to node.path("body").asText("")
+    }
+    val builder =
+      HttpRequest
+        .newBuilder(URI.create(url))
+        .timeout(Duration.ofSeconds(timeoutSeconds))
+    headers.forEach { (k, v) -> builder.header(k, v) }
+    if (bodyJson != null) {
+      builder.method(method, HttpRequest.BodyPublishers.ofString(bodyJson))
+    } else {
+      builder.method(method, HttpRequest.BodyPublishers.noBody())
+    }
+    val resp = httpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString())
+    return resp.statusCode() to resp.body()
+  }
+
   fun login() {
     require(username.isNotBlank()) { "pica 未配置账号" }
     val ts = (System.currentTimeMillis() / 1000).toString()
@@ -148,27 +170,27 @@ class PicaClient(
     val path = "auth/sign-in"
     val sig = sign(path, ts, nonce, "POST")
     val payload = mapper.writeValueAsString(mapOf("email" to username, "password" to password))
-    val req =
-      HttpRequest
-        .newBuilder(URI.create("${apiBase.trimEnd('/')}/$path"))
-        .timeout(Duration.ofSeconds(timeoutSeconds))
-        .header("api-key", API_KEY)
-        .header("accept", "application/vnd.picacomic.com.v1+json")
-        .header("app-channel", "1")
-        .header("time", ts)
-        .header("nonce", nonce)
-        .header("signature", sig)
-        .header("app-version", "2.3.1.20241111")
-        .header("app-build-version", "20250144")
-        .header("app-uuid", DEVICE_UUID)
-        .header("app-platform", "android")
-        .header("Content-Type", "application/json; charset=UTF-8")
-        .header("User-Agent", "okhttp/3.8.1")
-        .POST(HttpRequest.BodyPublishers.ofString(payload))
-        .build()
-    val resp = httpClient().send(req, HttpResponse.BodyHandlers.ofString())
-    val root = mapper.readTree(resp.body().removePrefix("\uFEFF"))
-    if (root.path("code").asInt() != 200) throw IllegalStateException("pica 登录失败：${root.path("message").asText("")}")
+    val headers = linkedMapOf(
+      "api-key" to API_KEY,
+      "accept" to "application/vnd.picacomic.com.v1+json",
+      "app-channel" to "1",
+      "time" to ts,
+      "nonce" to nonce,
+      "signature" to sig,
+      "app-version" to "2.3.1.20241111",
+      "app-build-version" to "20250144",
+      "app-uuid" to DEVICE_UUID,
+      "app-platform" to "android",
+      "image-quality" to "original",
+      "User-Agent" to "okhttp/3.8.1",
+      "Content-Type" to "application/json; charset=UTF-8",
+    )
+    // 登录也必须走 sendOnce：直连会被 Cloudflare 回 handshake_failure（见 helper 注释）
+    val (status, text) = sendOnce("POST", path, "${apiBase.trimEnd('/')}/$path", headers, payload)
+    val root = mapper.readTree(text.removePrefix("\uFEFF"))
+    if (root.path("code").asInt() != 200) {
+      throw IllegalStateException("pica 登录失败（HTTP $status）：${root.path("message").asText("")}")
+    }
     authToken = root.path("data").path("token").asText().takeIf { it.isNotBlank() }
       ?: throw IllegalStateException("pica 登录未返回 token")
   }
@@ -195,6 +217,9 @@ class PicaClient(
     val builder =
       HttpClient
         .newBuilder()
+        // CUSTOM FORK 2026-12-14：Cloudflare 的 pica 边缘对 ALPN=h2 的 Java 客户端
+        // 回 handshake_failure；钉 IP 后用 HTTP/1.1 就能过（实测裸 SSLSocket 握手正常）。
+        .version(HttpClient.Version.HTTP_1_1)
         .connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NORMAL)
     if (proxyUrl.isNotBlank()) {

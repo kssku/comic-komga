@@ -31,6 +31,12 @@ interface DownloadSource {
 
   fun chapters(seriesId: String): List<DownloadChapter>
 
+  /**
+   * CUSTOM FORK 2026-12-14：最新作品列表（增量发现用）。
+   * 默认返回空，站点支持再覆写；pica 是空关键词 + sort=dd，jm 是 /latest。
+   */
+  fun latest(page: Int = 1): List<Map<String, Any?>> = emptyList()
+
   /** 图片地址列表；合集本要带章节 id */
   fun pages(
     comicId: String,

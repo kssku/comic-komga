@@ -340,6 +340,28 @@ class ComicMetaRepository(
     return findBookMetadata(site, comicId)
   }
 
+  /**
+   * CUSTOM FORK 2026-12-14：多卷作品取「作品标题」。
+   *
+   * `findBookMetadata` 的 SQL 优先用 volume.title（对单行本正确），但多卷作品的
+   * volume.title 是「第 N 話」，拿它当系列名会把整个系列叫成第 1 話。
+   */
+  fun findWorkTitle(site: String, workId: String): String? {
+    val prefix = site.trim().lowercase().takeIf { it in tablePrefixes } ?: return null
+    return runCatching {
+      synchronized(lock) {
+        val conn = connection() ?: return null
+        val sql = "SELECT w.title FROM ${schemaPrefix}work w WHERE w.site = ? AND w.work_id = ? LIMIT 1"
+        conn.prepareStatement(sql).use { st ->
+          st.queryTimeout = QUERY_TIMEOUT_SECONDS
+          st.setString(1, prefix)
+          st.setString(2, workId)
+          st.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.ifBlank { null } else null }
+        }
+      }
+    }.getOrNull()
+  }
+
   fun findBookMetadata(site: String, comicId: String): BookMetadataPatch? {
     if (!retryAllowedNow()) return null
     val prefix = site.trim().lowercase().takeIf { it in tablePrefixes } ?: return null

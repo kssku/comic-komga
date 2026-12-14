@@ -55,6 +55,12 @@ class PicaSource(
     )
   }
 
+  override fun latest(page: Int): List<Map<String, Any?>> {
+    @Suppress("UNCHECKED_CAST")
+    val docs = (search("", page)["docs"] as? List<Map<String, Any?>>) ?: emptyList()
+    return docs.map { mapOf("id" to it["id"], "name" to it["name"], "category" to it["category"]) }
+  }
+
   override fun detail(comicId: String): Map<String, Any?> {
     val comic = client.get("/comics/$comicId").path("comic")
     return mapOf(

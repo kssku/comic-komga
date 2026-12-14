@@ -25,8 +25,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class DownloadQueue(
   private val executor: DownloadExecutor,
   private val dsl: DSLContext,
-  // CUSTOM FORK: 同时跑几个下载任务（每个任务内部还有 4 路页面并发）
-  @param:Value("\${komga.download.queue-workers:2}") private val queueWorkers: Int = 2,
+  // CUSTOM FORK: 同时跑几个下载任务（每个任务内部还有 N 路页面并发）
+  // 2026-12-11: 改成运行时可变，线程先按上限建好，靠 DownloadTuning.workers 门控
+  private val tuning: DownloadTuning,
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -41,6 +42,11 @@ class DownloadQueue(
     val state: State = State.Queued,
     val message: String? = null,
     val pages: Int = 0,
+    val donePages: Int = 0,
+    val failedPages: Int = 0,
+    val errorKind: String? = null,
+    // 仅详情接口返回；列表里为 null，避免每行都带一长串状态
+    val pageStates: String? = null,
     val bytes: Long = 0,
     val path: String? = null,
     val title: String? = null,
@@ -50,6 +56,10 @@ class DownloadQueue(
   )
 
   private val pending = LinkedBlockingQueue<String>()
+  // CUSTOM FORK 2026-12-13：全局暂停（跑完手上的任务就停，队列里的不动）
+  private val paused = AtomicBoolean(false)
+  // 运行中任务的取消请求（协作式：进度回调里检查）
+  private val cancelRequested = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
   private val running = AtomicBoolean(true)
   private val workers = mutableListOf<Thread>()
   // 同一源站同时最多几个任务：pica 有 ~1 req/s 的 IP 限速，串行；其它 2 个
@@ -61,7 +71,16 @@ class DownloadQueue(
   fun start() {
     // 重启恢复：Running 视为未完成，一并重新排队
     runCatching {
-      dsl.update(t).set(DSL.field("state", String::class.java), "Queued").where(DSL.field("state").eq("Running")).execute()
+      // 重启恢复：Running 视为未完成重新排队，同时清掉上一轮的页级进度（否则队列会显示假进度）
+      dsl
+        .update(t)
+        .set(DSL.field("state", String::class.java), "Queued")
+        .set(DSL.field("done_pages", Int::class.java), 0)
+        .set(DSL.field("failed_pages", Int::class.java), 0)
+        .set(DSL.field("page_states", String::class.java), null as String?)
+        .set(DSL.field("started_at", LocalDateTime::class.java), null as LocalDateTime?)
+        .where(DSL.field("state").eq("Running"))
+        .execute()
       dsl
         .select(DSL.field("id", String::class.java))
         .from(t)
@@ -69,13 +88,33 @@ class DownloadQueue(
         .orderBy(DSL.field("created_at"))
         .fetch()
         .forEach { pending.put(it.value1()) }
+      // CUSTOM FORK 2026-12-13：老版本失败行没有 message/error_kind，归成 legacy，
+      // 否则统计里会有一批「无分类」的失败，看起来像统计漏算。
+      runCatching {
+        dsl
+          .update(t)
+          .set(DSL.field("error_kind", String::class.java), "legacy")
+          // 老行还留着上一轮的页级计数，重置掉，免得列表里出现「8/40 失败」的假进度
+          .set(DSL.field("done_pages", Int::class.java), 0)
+          .set(DSL.field("failed_pages", Int::class.java), 0)
+          .set(DSL.field("page_states", String::class.java), null as String?)
+          .where(
+            DSL.field("state").eq("Failed")
+              .and(DSL.field("message").isNull.or(DSL.field("message").eq(""))),
+          ).execute()
+      }
     }.onFailure { logger.warn("下载队列恢复失败: {}", it.message) }
 
-    repeat(queueWorkers.coerceAtLeast(1)) { i ->
+    repeat(tuning.maxWorkers) { i ->
       val th =
         Thread({
           while (running.get()) {
-            val id = runCatching { pending.take() }.getOrNull() ?: continue
+            // 超出当前允许的工作线程数就空转等待，支持热扩容/缩容
+            if (i >= tuning.workers.get() || paused.get()) {
+              runCatching { Thread.sleep(300) }
+              continue
+            }
+            val id = runCatching { pending.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
             runJob(id)
           }
         }, "komga-download-queue-$i").apply {
@@ -88,7 +127,10 @@ class DownloadQueue(
 
   private fun slotFor(sourceId: String) =
     sourceSlots.computeIfAbsent(sourceId) {
-      java.util.concurrent.Semaphore(if (it == "pica") 1 else 2)
+      // CUSTOM FORK 2026-12-14：pica 的 1 req/s 是**每 IP**，实测每本只花 3~4 次 API 调用
+      // （16 页的书 6 秒跑完 ≈ 0.6 req/s），单槽跑不满限速。
+      // 放到 2 路并发 ≈ 1.2 req/s 上限，仍在礼貌范围内；再高就要上多出口了。
+      java.util.concurrent.Semaphore(if (it == "pica") tuning.picaWorkers else tuning.maxWorkers)
     }
 
   @PreDestroy
@@ -102,6 +144,8 @@ class DownloadQueue(
     sourceId: String,
     targetId: String,
     chapterId: String? = null,
+    // CUSTOM FORK 2026-12-13：入队时就把书名记下来，队列不必等下载完成才有标题
+    title: String? = null,
   ): Job {
     // CUSTOM FORK: 同一本书已有排队/执行中的任务时直接返回旧任务，避免重复下载。
     runCatching {
@@ -131,24 +175,59 @@ class DownloadQueue(
       .set(DSL.field("target_id", String::class.java), targetId)
       .set(DSL.field("chapter_id", String::class.java), chapterId)
       .set(DSL.field("state", String::class.java), State.Queued.name)
+      .set(DSL.field("title", String::class.java), title?.take(500))
       .execute()
     pending.put(id)
     return load(id)!!
   }
 
-  fun list(limit: Int = 50): List<Job> {
+  /**
+   * CUSTOM FORK 2026-12-13：搜索结果里哪些书已经在队列里（Queued/Running）。
+   * 前端据此把按钮置灰，避免刷新后“已入队”标记丢失又重复点。
+   */
+  fun pendingTargets(sourceId: String, ids: List<String>): Set<String> {
+    if (ids.isEmpty()) return emptySet()
+    return runCatching {
+      dsl
+        .select(DSL.field("target_id", String::class.java))
+        .from(t)
+        .where(
+          DSL.field("source_id").eq(sourceId)
+            .and(DSL.field("target_id").`in`(ids))
+            .and(DSL.field("state").`in`(State.Queued.name, State.Running.name)),
+        )
+        .fetch()
+        .map { it.value1() }
+        .toSet()
+    }.getOrDefault(emptySet())
+  }
+
+  /** 暂停/恢复队列：已在跑的任务会跑完，Queued 的留在库里等恢复。 */
+  fun setPaused(value: Boolean): Boolean {
+    paused.set(value)
+    return paused.get()
+  }
+
+  fun isPaused(): Boolean = paused.get()
+
+  fun list(limit: Int = 100): List<Job> {
+    // CUSTOM FORK 2026-12-13：运行中的任务优先排在最前，避免被大量排队任务挤出首页
+    val runningFirst = DSL.case_().`when`(DSL.field("state").eq("Running"), 0).otherwise(1)
     val jobs =
       dsl
         .select()
         .from(t)
-        .orderBy(DSL.field("created_at").desc())
+        .orderBy(runningFirst.asc(), DSL.field("created_at").desc())
         .limit(limit)
         .fetch()
         .map { it.toJob() }
     if (jobs.isEmpty()) return jobs
     // CUSTOM FORK: 队列里显示书名，按 (site, work_id) 从统一元数据批量取
     val titles = runCatching { titlesFor(jobs) }.getOrDefault(emptyMap())
-    return jobs.map { it.copy(title = titles["${it.sourceId}\u0000${it.targetId}"]) }
+    return jobs.map {
+      val meta = titles["${it.sourceId}\u0000${it.targetId}"]
+      it.copy(title = it.title ?: meta, pageStates = null)
+    }
   }
 
   private fun titlesFor(jobs: List<Job>): Map<String, String?> {
@@ -169,13 +248,23 @@ class DownloadQueue(
     return out
   }
 
-  fun cancel(id: String): Boolean =
-    dsl
-      .update(t)
-      .set(DSL.field("state", String::class.java), State.Cancelled.name)
-      .set(DSL.field("finished_at", LocalDateTime::class.java), LocalDateTime.now())
-      .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Queued.name)))
-      .execute() > 0
+  /**
+   * 取消任务：Queued 直接改状态；Running 置协作式取消标记，
+   * 由页级进度回调抛出 CancellationException 让任务提前收尾（大书不必等到最后）。
+   */
+  fun cancel(id: String): Boolean {
+    val queued =
+      dsl
+        .update(t)
+        .set(DSL.field("state", String::class.java), State.Cancelled.name)
+        .set(DSL.field("finished_at", LocalDateTime::class.java), LocalDateTime.now(java.time.ZoneOffset.UTC))
+        .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Queued.name)))
+        .execute() > 0
+    if (queued) return true
+    val running = load(id)?.state == State.Running
+    if (running) cancelRequested.add(id)
+    return running
+  }
 
   /** 清掉指定状态的已完成任务，返回删除条数。 */
   fun cleanup(states: List<String>): Int =
@@ -193,10 +282,123 @@ class DownloadQueue(
         .set(DSL.field("message", String::class.java), null as String?)
         .set(DSL.field("started_at", LocalDateTime::class.java), null as LocalDateTime?)
         .set(DSL.field("finished_at", LocalDateTime::class.java), null as LocalDateTime?)
+        .set(DSL.field("done_pages", Int::class.java), 0)
+        .set(DSL.field("failed_pages", Int::class.java), 0)
+        .set(DSL.field("page_states", String::class.java), null as String?)
+        .set(DSL.field("error_kind", String::class.java), null as String?)
         .where(DSL.field("id").eq(id).and(DSL.field("state").eq(State.Failed.name)))
         .execute() > 0
     if (ok) pending.put(id)
     return ok
+  }
+
+  fun detail(id: String): Job? = load(id)
+
+  /** 页级进度回写（执行器已按 1s 节流，这里直接写） */
+  private fun progressUpdate(id: String, done: Int, failed: Int, total: Int, states: String) {
+    if (id in cancelRequested) throw java.util.concurrent.CancellationException("已取消")
+    runCatching {
+      var q =
+        dsl
+          .update(t)
+          .set(DSL.field("done_pages", Int::class.java), done)
+          .set(DSL.field("failed_pages", Int::class.java), failed)
+          .set(DSL.field("page_states", String::class.java), states)
+      if (total > 0) q = q.set(DSL.field("pages", Int::class.java), total)
+      q.where(DSL.field("id").eq(id)).execute()
+    }
+  }
+
+  /** 失败分类：前端据此分组、决定要不要重试。 */
+  private fun classifyError(msg: String?): String {
+    val m = (msg ?: "").lowercase()
+    return when {
+      m.contains("403") || m.contains("登入") || m.contains("登录") || m.contains("login") -> "login_required"
+      m.contains("429") || m.contains("too many") -> "rate_limit"
+      m.contains("404") || m.contains("not found") -> "not_found"
+      m.contains("timeout") || m.contains("timed out") || m.contains("reset") ||
+        m.contains("connection") || m.contains("502") || m.contains("503") || m.contains("unreachable") -> "network"
+      else -> "unknown"
+    }
+  }
+
+  /** 队列统计：状态计数 + 失败按类型分组。 */
+  fun stats(): Map<String, Any?> {
+    val counts = mutableMapOf<String, Int>()
+    dsl
+      .select(DSL.field("state", String::class.java), DSL.count())
+      .from(t)
+      .groupBy(DSL.field("state"))
+      .fetch()
+      .forEach { counts[it.value1() ?: "Unknown"] = (it.value2() as Number).toInt() }
+    val byKind = mutableMapOf<String, Int>()
+    dsl
+      .select(DSL.field("error_kind", String::class.java), DSL.count())
+      .from(t)
+      .where(DSL.field("state").eq("Failed"))
+      .groupBy(DSL.field("error_kind"))
+      .fetch()
+      .forEach { byKind[it.value1()?.takeIf { k -> k.isNotBlank() } ?: "unknown"] = (it.value2() as Number).toInt() }
+    // CUSTOM FORK 2026-12-13：近 24 小时完成数（Done 行会被清理，看窗口比看总数有意义）
+    val since = LocalDateTime.now(ZoneOffset.UTC).minusHours(24)
+    val done24h =
+      dsl
+        .select(DSL.count())
+        .from(t)
+        .where(DSL.field("state").eq("Done").and(DSL.field("finished_at").ge(since)))
+        .fetchOne(0, Int::class.java) ?: 0
+    return mapOf(
+      "paused" to paused.get(),
+      "done24h" to done24h,
+      "running" to (counts["Running"] ?: 0),
+      "queued" to (counts["Queued"] ?: 0),
+      "done" to (counts["Done"] ?: 0),
+      "failed" to (counts["Failed"] ?: 0),
+      "cancelled" to (counts["Cancelled"] ?: 0),
+      "byErrorKind" to byKind,
+    )
+  }
+
+  /** 分页列表：state 为空时返回全部（运行中优先）。 */
+  fun page(state: String?, limit: Int, offset: Int): Map<String, Any?> {
+    val cond = if (state.isNullOrBlank()) DSL.noCondition() else DSL.field("state").eq(state)
+    val runningFirst = DSL.case_().`when`(DSL.field("state").eq("Running"), 0).otherwise(1)
+    val rows =
+      dsl
+        .select()
+        .from(t)
+        .where(cond)
+        .orderBy(runningFirst.asc(), DSL.field("created_at").desc())
+        .limit(limit.coerceIn(1, 200))
+        .offset(offset.coerceAtLeast(0))
+        .fetch()
+        .map { it.toJob() }
+    val titles = runCatching { titlesFor(rows) }.getOrDefault(emptyMap())
+    val withTitles = rows.map {
+      val meta = titles["${it.sourceId}\u0000${it.targetId}"]
+      it.copy(title = it.title ?: meta)
+    }
+    val total = dsl.select(DSL.count()).from(t).where(cond).fetchOne(0, Int::class.java) ?: 0
+    return mapOf("items" to withTitles, "total" to total)
+  }
+
+  /** 批量重试：按 id 列表或按失败类型。 */
+  fun retryBatch(ids: List<String> = emptyList(), errorKind: String? = null): Int {
+    val targetIds =
+      if (ids.isNotEmpty()) ids
+      else
+        dsl
+          .select(DSL.field("id", String::class.java))
+          .from(t)
+          .where(DSL.field("state").eq("Failed").and(
+            if (errorKind.isNullOrBlank()) DSL.noCondition() else DSL.field("error_kind").eq(errorKind)
+          ))
+          .limit(200)
+          .fetch()
+          .map { it.value1() }
+    var n = 0
+    targetIds.forEach { if (retry(it)) n++ }
+    return n
   }
 
   private fun load(id: String): Job? =
@@ -211,10 +413,29 @@ class DownloadQueue(
       // 拿到槽位后再确认一次，避免同一任务被两个 worker 抢到
       val fresh = load(id) ?: return
       if (fresh.state != State.Queued) return
-      update(id, State.Running, startedAt = LocalDateTime.now())
+      update(id, State.Running, startedAt = LocalDateTime.now(java.time.ZoneOffset.UTC))
       try {
+      // 系列任务是「多章」，页级进度会串台；先只给单本任务上报
+      val onProgress: ((Int, Int, Int, String) -> Unit)? =
+        if (job.kind == "series") null else { d, f, total, st -> progressUpdate(id, d, f, total, st) }
       if (job.kind == "series") {
-        val result = executor.fetchSeries(job.sourceId, job.targetId)
+        // 系列任务：done_pages 记「已完成章节数」，pages 记章节总数
+        var lastEmit = 0L
+        val onChapter: (Int, Int) -> Unit = { done, total ->
+          val now = System.currentTimeMillis()
+          if (now - lastEmit >= 1000 || done == total) {
+            lastEmit = now
+            runCatching {
+              dsl
+                .update(t)
+                .set(DSL.field("done_pages", Int::class.java), done)
+                .set(DSL.field("pages", Int::class.java), total)
+                .where(DSL.field("id").eq(id))
+                .execute()
+            }
+          }
+        }
+        val result = executor.fetchSeries(job.sourceId, job.targetId, onChapter = onChapter)
         update(
           id,
           if (result.failures.isEmpty()) State.Done else State.Failed,
@@ -222,10 +443,10 @@ class DownloadQueue(
           pages = result.chapters,
           bytes = result.bytes,
           path = result.paths.firstOrNull(),
-          finishedAt = LocalDateTime.now(),
+          finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
         )
       } else {
-        val result = executor.fetch(job.sourceId, job.targetId, job.chapterId)
+        val result = executor.fetch(job.sourceId, job.targetId, job.chapterId, emptyList(), onProgress)
         update(
           id,
           State.Done,
@@ -233,14 +454,29 @@ class DownloadQueue(
           pages = result.pages,
           bytes = result.bytes,
           path = result.path,
-          finishedAt = LocalDateTime.now(),
+          finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
         )
       }
+      } catch (e: java.util.concurrent.CancellationException) {
+        logger.info("下载任务已取消 {}", id)
+        update(
+          id,
+          State.Cancelled,
+          message = "已取消",
+          finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
+        )
       } catch (e: Exception) {
         logger.warn("下载任务失败 {}: {}", id, e.message)
-        update(id, State.Failed, message = e.message, finishedAt = LocalDateTime.now())
+        update(
+          id,
+          State.Failed,
+          message = e.message,
+          finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
+          errorKind = classifyError(e.message),
+        )
       }
     } finally {
+      cancelRequested.remove(id)
       slot.release()
     }
   }
@@ -252,6 +488,7 @@ class DownloadQueue(
     pages: Int? = null,
     bytes: Long? = null,
     path: String? = null,
+    errorKind: String? = null,
     startedAt: LocalDateTime? = null,
     finishedAt: LocalDateTime? = null,
   ) {
@@ -262,12 +499,14 @@ class DownloadQueue(
     path?.let { q = q.set(DSL.field("path", String::class.java), it) }
     startedAt?.let { q = q.set(DSL.field("started_at", LocalDateTime::class.java), it) }
     finishedAt?.let { q = q.set(DSL.field("finished_at", LocalDateTime::class.java), it) }
+    // 成功时清空、失败时写入分类
+    q = q.set(DSL.field("error_kind", String::class.java), errorKind)
     q.where(DSL.field("id").eq(id)).execute()
   }
 
   private fun org.jooq.Record.toJob(): Job {
     fun s(name: String) = get(DSL.field(name), String::class.java)
-    fun ldt(name: String) = get(DSL.field(name), LocalDateTime::class.java)?.toInstant(ZoneOffset.UTC)
+    fun ldt(name: String) = get(DSL.field(name), LocalDateTime::class.java)?.toInstant(java.time.ZoneOffset.UTC)
     return Job(
       id = s("id") ?: "",
       kind = s("kind") ?: "oneshot",
@@ -277,8 +516,13 @@ class DownloadQueue(
       state = runCatching { State.valueOf(s("state") ?: "Queued") }.getOrDefault(State.Queued),
       message = s("message"),
       pages = get(DSL.field("pages"), Int::class.java) ?: 0,
+      donePages = get(DSL.field("done_pages"), Int::class.java) ?: 0,
+      failedPages = get(DSL.field("failed_pages"), Int::class.java) ?: 0,
+      errorKind = s("error_kind"),
+      pageStates = s("page_states"),
       bytes = get(DSL.field("bytes"), Long::class.java) ?: 0,
       path = s("path"),
+      title = s("title"),
       createdAt = ldt("created_at"),
       startedAt = ldt("started_at"),
       finishedAt = ldt("finished_at"),

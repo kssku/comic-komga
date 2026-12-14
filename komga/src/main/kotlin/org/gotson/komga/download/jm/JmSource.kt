@@ -57,6 +57,18 @@ class JmSource(
     )
   }
 
+  override fun latest(page: Int): List<Map<String, Any?>> {
+    val data = client.get("/latest")
+    val list = if (data.isArray) data else data.path("list")
+    return list.map { n ->
+      mapOf(
+        "id" to n.path("id").asText(),
+        "name" to n.path("name").asText(""),
+        "category" to n.path("category").path("title").asText(""),
+      )
+    }
+  }
+
   override fun detail(comicId: String): Map<String, Any?> {
     val data = client.get("/album", mapOf("id" to comicId))
     return mapOf(

@@ -7,10 +7,13 @@
   <v-main scrollable>
     <RouterView />
   </v-main>
+
+  <CommandPalette />
 </template>
 
 <script lang="ts" setup>
 import { useDisplay } from 'vuetify'
+import CommandPalette from '@/components/common/CommandPalette.vue'
 
 const display = useDisplay()
 </script>

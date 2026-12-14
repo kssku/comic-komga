@@ -79,6 +79,12 @@
     </v-list>
   </TempDrawer>
 
+  <StatusStrip
+    :state="stripState"
+    :message="stripMessage"
+    :retry="retryActive"
+  />
+
   <EmptyStateFilterNoResults
     v-if="totalElements === 0 && filtersCountAll > 0"
     @reset="filtersClearAll()"
@@ -127,6 +133,7 @@ import { bookListQuery, bookListQueryInfinite } from '@/colada/books'
 import { commonMessages } from '@/utils/i18n/common-messages'
 import { useFilters } from '@/composables/filter'
 import { useSelectionContextualActions } from '@/composables/selection'
+import StatusStrip from '@/components/common/StatusStrip.vue'
 import type { SearchConditionBook } from '@/generated/openapi'
 import { BrowsingContextKey } from '@/functions/browsing-context'
 import { useSort } from '@/composables/sort'
@@ -210,7 +217,12 @@ const apiQuery = computed(() => ({
   condition: conds.value,
 }))
 
-const { data: dataPaged } = useQuery(() => ({
+const {
+  data: dataPaged,
+  error: pagedError,
+  isLoading: pagedLoading,
+  refresh: refreshPaged,
+} = useQuery(() => ({
   ...bookListQuery({
     search: { ...apiQuery.value },
     pageRequest: PageRequest.FromPageSize(appStore.browsingPageSize, page0.value, sortActive.value),
@@ -226,6 +238,9 @@ const {
   data: dataInfinite,
   loadNextPage,
   hasNextPage,
+  error: infError,
+  isLoading: infLoading,
+  refresh: refreshInf,
 } = useInfiniteQuery(() => ({
   ...bookListQueryInfinite({ search: { ...apiQuery.value }, sort: sortActive.value }),
   enabled: isBrowsingScroll.value,
@@ -242,6 +257,21 @@ const totalElements = computed(() =>
     ? dataPaged.value?.totalElements
     : dataInfinite.value?.pages?.[0]?.totalElements,
 )
+
+const activeError = computed(() =>
+  isBrowsingPaged.value ? pagedError.value : infError.value,
+)
+const activeLoading = computed(() =>
+  isBrowsingPaged.value ? pagedLoading.value : infLoading.value,
+)
+const stripState = computed(() =>
+  activeError.value ? 'error' : activeLoading.value ? 'loading' : 'idle',
+)
+const stripMessage = computed(() => (activeError.value ? '列表加载失败' : ''))
+const retryActive = () => {
+  if (isBrowsingPaged.value) void refreshPaged()
+  else void refreshInf()
+}
 
 const filterDrawer = ref(false)
 

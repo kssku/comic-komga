@@ -122,6 +122,12 @@
     </v-list>
   </TempDrawer>
 
+  <StatusStrip
+    :state="stripState"
+    :message="stripMessage"
+    :retry="retryActive"
+  />
+
   <EmptyStateFilterNoResults
     v-if="totalElements === 0 && filtersCountAll > 0"
     @reset="filtersClearAll()"
@@ -204,6 +210,7 @@ import { storeToRefs } from 'pinia'
 import { useFilters } from '@/composables/filter'
 import ChipCount from '@/components/ChipCount.vue'
 import { useSelectionContextualActions } from '@/composables/selection'
+import StatusStrip from '@/components/common/StatusStrip.vue'
 import type { BookDto, SearchConditionBook, SearchConditionSeries, SeriesDto } from '@/generated/openapi'
 import { BrowsingContextKey } from '@/functions/browsing-context'
 import { useSort } from '@/composables/sort'
@@ -363,7 +370,12 @@ const { sortActive: oneshotSortActive } = useSort({
   viewName: `${viewName.value}_oneshots`,
 })
 
-const { data: dataPaged } = useQuery(() => ({
+const {
+  data: dataPaged,
+  error: pagedError,
+  isLoading: pagedLoading,
+  refresh: refreshPaged,
+} = useQuery(() => ({
   ...seriesListQuery({
     search: { ...apiQuery.value },
     pageRequest: PageRequest.FromPageSize(appStore.browsingPageSize, page0.value, sortActive.value),
@@ -371,7 +383,12 @@ const { data: dataPaged } = useQuery(() => ({
   enabled: isBrowsingPaged.value && !isOneshotMode.value,
 }))
 
-const { data: booksPaged } = useQuery(() => ({
+const {
+  data: booksPaged,
+  error: booksError,
+  isLoading: booksLoading,
+  refresh: refreshBooks,
+} = useQuery(() => ({
   ...bookListQuery({
     search: { condition: bookConds.value },
     pageRequest: PageRequest.FromPageSize(
@@ -395,6 +412,9 @@ const {
   data: dataInfinite,
   loadNextPage: loadNextSeriesPage,
   hasNextPage: hasNextSeriesPage,
+  error: infError,
+  isLoading: infLoading,
+  refresh: refreshInf,
 } = useInfiniteQuery(() => ({
   ...seriesListQueryInfinite({ search: { ...apiQuery.value }, sort: sortActive.value }),
   enabled: isBrowsingScroll.value && !isOneshotMode.value,
@@ -404,6 +424,9 @@ const {
   data: booksInfinite,
   loadNextPage: loadNextBooksPage,
   hasNextPage: hasNextBooksPage,
+  error: bInfError,
+  isLoading: bInfLoading,
+  refresh: refreshBInf,
 } = useInfiniteQuery(() => ({
   ...bookListQueryInfinite({
     search: { condition: bookConds.value },
@@ -442,6 +465,34 @@ const hasNextPage = computed(() =>
   isOneshotMode.value ? hasNextBooksPage.value : hasNextSeriesPage.value,
 )
 const loadNextPage = () => (isOneshotMode.value ? loadNextBooksPage() : loadNextSeriesPage())
+
+// P1 统一状态条：当前生效的查询（oneshot/paged 组合）的加载/错误
+const activeError = computed(() =>
+  isOneshotMode.value
+    ? isBrowsingPaged.value
+      ? booksError.value
+      : bInfError.value
+    : isBrowsingPaged.value
+      ? pagedError.value
+      : infError.value,
+)
+const activeLoading = computed(() =>
+  isOneshotMode.value
+    ? isBrowsingPaged.value
+      ? booksLoading.value
+      : bInfLoading.value
+    : isBrowsingPaged.value
+      ? pagedLoading.value
+      : infLoading.value,
+)
+const stripState = computed(() =>
+  activeError.value ? 'error' : activeLoading.value ? 'loading' : 'idle',
+)
+const stripMessage = computed(() => (activeError.value ? '列表加载失败' : ''))
+const retryActive = () => {
+  if (isOneshotMode.value) void (isBrowsingPaged.value ? refreshBooks() : refreshBInf())
+  else void (isBrowsingPaged.value ? refreshPaged() : refreshInf())
+}
 
 useSelectionContextualActions(dataItems)
 

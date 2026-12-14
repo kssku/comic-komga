@@ -47,6 +47,8 @@
 
     <template #append>
       <div class="d-flex align-center ga-2 pe-2">
+        <LibrarySwitcher />
+        <PipelineCapsule />
         <TaskIndicator />
         <UserMenu />
       </div>
@@ -57,6 +59,8 @@
 <script setup lang="ts">
 import { useAppStore } from '@/stores/app'
 import { useAnnouncements } from '@/colada/announcements'
+import LibrarySwitcher from '@/components/layout/app/LibrarySwitcher.vue'
+import PipelineCapsule from '@/components/layout/app/PipelineCapsule.vue'
 import { useIntl } from 'vue-intl'
 import { useDisplay } from 'vuetify'
 

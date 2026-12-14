@@ -38,9 +38,11 @@ fun Field<String>.unicode1() = if (JooqDialect.isPostgres) this else this.collat
 
 fun Field<String>.unicode3() = if (JooqDialect.isPostgres) this else this.collate(SqliteUdfDataSource.COLLATION_UNICODE_3)
 
-// PG 有 contrib 的 unaccent()，语义最接近；没有扩展时由部署方负责 CREATE EXTENSION
+// PG 有 contrib 的 unaccent()，语义最接近；没有扩展时由部署方负责 CREATE EXTENSION。
+// 但 unaccent 是 STABLE，不能进表达式索引；IMMUTABLE 包装函数 immutable_unaccent 由迁移
+// V20261215060000 创建，用于 pg_trgm GIN 索引（Contains 搜索从全表扫描降到索引扫描）。
 fun Field<String>.udfStripAccents() =
-  if (JooqDialect.isPostgres) DSL.function("unaccent", String::class.java, this)
+  if (JooqDialect.isPostgres) DSL.function("immutable_unaccent", String::class.java, this)
   else DSL.function(SqliteUdfDataSource.UDF_STRIP_ACCENTS, String::class.java, this)
 
 fun Sort.toOrderBy(sorts: Map<String, Field<out Any>>): List<SortField<out Any>> =

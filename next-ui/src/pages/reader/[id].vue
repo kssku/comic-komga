@@ -314,8 +314,28 @@ async function load() {
   error.value = ''
   try {
     const d = await apiJson<BookInfo>(`/api/v1/books/${encodeURIComponent(bookId.value)}`)
+    let count = d.media?.pagesCount ?? 0
+    if (count === 0) {
+      // 未分析的书（mediaStatus=UNKNOWN）pagesCount=0，但 /pages 仍能列出页面：
+      // 兜底按页面列表计数，并把分析任务丢给后端（无权限时静默忽略）
+      try {
+        const pages = await apiJson<Array<{ number?: number }>>(
+          `/api/v1/books/${encodeURIComponent(bookId.value)}/pages`,
+        )
+        if (Array.isArray(pages) && pages.length > 0) {
+          count = pages.length
+          d.media = { ...(d.media ?? {}), pagesCount: count }
+        }
+      } catch {
+        /* 页面列表也拿不到 → 走空页提示 */
+      }
+      if (d.media?.status === 'UNKNOWN') {
+        void apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/analyze`, { method: 'POST' }).catch(
+          () => {},
+        )
+      }
+    }
     book.value = d
-    const count = d.media?.pagesCount ?? 0
     const rp = d.readProgress
     let start = rp && !rp.completed ? Math.max(1, Math.min(rp.page ?? 1, Math.max(1, count))) : 1
     if (settings.value.mode === 'double') start = snapDoubleStart(start)

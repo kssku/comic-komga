@@ -115,6 +115,12 @@ export const vuetify = createVuetify({
           primary: '#005ed3',
           secondary: '#fec000',
           accent: '#ff0335',
+          // 2026-12-15 可访问性：Vuetify 默认 warning #FB8C00 / info #0288D1 在白底只有 2.37 / 3.86，
+          // 换成满足 WCAG AA（≥4.5:1）的深色（6.01 / 5.51）
+          success: '#2E7D32',
+          info: '#0b6ea8',
+          warning: '#9a4f00',
+          error: '#B00020',
         },
       },
       dark: {

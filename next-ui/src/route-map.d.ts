@@ -260,6 +260,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/reader/[id]': RouteRecordInfo<
+      '/reader/[id]',
+      '/reader/:id',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
     '/readlist/[id]': RouteRecordInfo<
       '/readlist/[id]',
       '/readlist/:id',
@@ -598,6 +605,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | never
+    }
+    'src/pages/reader/[id].vue': {
+      routes:
+        | '/reader/[id]'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
     }
     'src/pages/readlist/[id].vue': {
       routes:

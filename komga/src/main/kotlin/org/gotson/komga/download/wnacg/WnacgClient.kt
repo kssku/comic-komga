@@ -62,7 +62,15 @@ class WnacgClient(
         val code = node.path("code").asInt(-1)
         if (code == 0) return node.path("data")
         val msg = node.path("msg").asText("")
-        if (code == 429) errors += "$base 限流：$msg" else throw IllegalStateException("wnacg 返回 code=$code：$msg")
+        // 2026-12-15：源站业务错误（如 403 需登录）用 502 响应，不再抛 IllegalStateException 让容器刷 ERROR 日志
+        if (code == 429) {
+          errors += "$base 限流：$msg"
+        } else {
+          throw org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.BAD_GATEWAY,
+            "wnacg 返回 code=$code：$msg",
+          )
+        }
       }.onFailure { errors += "$base: ${it.message}" }
     }
     throw IllegalStateException("wnacg 没有可用线路：${errors.joinToString("; ")}")

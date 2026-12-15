@@ -91,6 +91,7 @@ declare module 'vue' {
     DialogSimple: typeof import('./components/dialog/DialogSimple.vue')['default']
     DialogSimpleInstance: typeof import('./components/dialog/DialogSimpleInstance.vue')['default']
     DownloadJobDetail: typeof import('./components/download/JobDetail.vue')['default']
+    DownloadQueueSummary: typeof import('./components/download/QueueSummary.vue')['default']
     EmptyStateConstruction: typeof import('./components/EmptyStateConstruction.vue')['default']
     EmptyStateFilterNoResults: typeof import('./components/EmptyStateFilterNoResults.vue')['default']
     EmptyStateLoading: typeof import('./components/EmptyStateLoading.vue')['default']

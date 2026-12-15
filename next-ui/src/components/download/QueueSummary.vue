@@ -196,7 +196,7 @@ const emit = defineEmits<{
 }>()
 
 const intl = useIntl()
-const { jobs, speeds, stale, lastSuccessAt, uploadStatus, queueStats, integrityStatus, retryByKind } =
+const { jobs, speeds, byteSpeeds, stale, lastSuccessAt, uploadStatus, queueStats, integrityStatus, retryByKind } =
   useDownloadQueue()
 
 const runningJobs = computed(() => jobs.value.filter((j) => j.state === 'Running'))
@@ -232,14 +232,31 @@ function pct(n: number | undefined, total: number | undefined) {
 
 function speedText(job: Job) {
   const s = speeds.value[job.id] ?? 0
-  if (s <= 0) return intl.formatMessage(fork.download.speedPending)
-  return intl.formatMessage(fork.download.speedPages, { n: s.toFixed(1) })
+  const b = byteSpeeds.value[job.id] ?? 0
+  const parts: string[] = []
+  if (s > 0) {
+    // series 任务的 done_pages 记的是章节数，不是页数
+    parts.push(
+      intl.formatMessage(job.kind === 'series' ? fork.download.speedChapters : fork.download.speedPages, {
+        n: s.toFixed(1),
+      }),
+    )
+  }
+  if (b > 0) parts.push(intl.formatMessage(fork.download.speedBytes, { n: (b / 1048576).toFixed(2) }))
+  return parts.length ? parts.join(' · ') : intl.formatMessage(fork.download.speedPending)
 }
 
 function etaText(job: Job) {
   const s = speeds.value[job.id] ?? 0
-  const left = (job.pages ?? 0) - (job.donePages ?? 0) - (job.failedPages ?? 0)
+  const b = byteSpeeds.value[job.id] ?? 0
+  const done = job.donePages ?? 0
+  const left = (job.pages ?? 0) - done - (job.failedPages ?? 0)
   if (left <= 0) return intl.formatMessage(fork.download.packing)
+  // 有字节速度 + 已完成单元数 → 用已下字节估算剩余
+  if (b > 0 && done > 0 && (job.bytes ?? 0) > 0) {
+    const sec = Math.round((((job.bytes ?? 0) / done) * left) / b)
+    return intl.formatMessage(fork.download.eta, { n: sec })
+  }
   if (s <= 0) return '—'
   const sec = Math.round(left / s)
   return intl.formatMessage(fork.download.eta, { n: sec })

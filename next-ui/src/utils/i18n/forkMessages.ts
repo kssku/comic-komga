@@ -124,6 +124,8 @@ export const forkMessages = {
     errUnknown: d('fork.download.err_unknown', '其它', 'Error: unknown'),
     runningSection: d('fork.download.running_section', '运行中', 'Running jobs section'),
     speedPages: d('fork.download.speed_pages', '{n} 页/秒', 'Speed in pages per second'),
+    speedChapters: d('fork.download.speed_chapters', '{n} 章/秒', 'Speed in chapters per second'),
+    speedBytes: d('fork.download.speed_bytes', '{n} MB/s', 'Speed in megabytes per second'),
     speedPending: d('fork.download.speed_pending', '测速中…', 'Speed pending'),
     eta: d('fork.download.eta', '预计 {n}s', 'ETA seconds'),
     packing: d('fork.download.packing', '正在打包', 'Packing archive'),

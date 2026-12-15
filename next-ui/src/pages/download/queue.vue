@@ -353,6 +353,7 @@ const {
   uploadStatus,
   queueStats,
   speeds,
+  byteSpeeds,
   retryByKind,
   setQueuePaused,
   integrityStatus,
@@ -547,17 +548,30 @@ function pct(n: number | undefined, total: number | undefined) {
 
 function speedText(job: Job) {
   const s = speeds.value[job.id] ?? 0
-  if (s <= 0) return intl.formatMessage(fork.download.speedPending)
-  return intl.formatMessage(fork.download.speedPages, { n: s.toFixed(1) })
+  const b = byteSpeeds.value[job.id] ?? 0
+  const parts: string[] = []
+  if (s > 0) {
+    parts.push(
+      intl.formatMessage(job.kind === 'series' ? fork.download.speedChapters : fork.download.speedPages, {
+        n: s.toFixed(1),
+      }),
+    )
+  }
+  if (b > 0) parts.push(intl.formatMessage(fork.download.speedBytes, { n: (b / 1048576).toFixed(2) }))
+  return parts.length ? parts.join(' · ') : intl.formatMessage(fork.download.speedPending)
 }
 
 function etaText(job: Job) {
   const s = speeds.value[job.id] ?? 0
-  const left = (job.pages ?? 0) - (job.donePages ?? 0) - (job.failedPages ?? 0)
+  const b = byteSpeeds.value[job.id] ?? 0
+  const done = job.donePages ?? 0
+  const left = (job.pages ?? 0) - done - (job.failedPages ?? 0)
   if (left <= 0) return intl.formatMessage(fork.download.packing)
+  if (b > 0 && done > 0 && (job.bytes ?? 0) > 0) {
+    return intl.formatMessage(fork.download.eta, { n: Math.round((((job.bytes ?? 0) / done) * left) / b) })
+  }
   if (s <= 0) return '—'
-  const sec = Math.round(left / s)
-  return intl.formatMessage(fork.download.eta, { n: sec })
+  return intl.formatMessage(fork.download.eta, { n: Math.round(left / s) })
 }
 
 const pendingUploads = computed(() => uploadStatus.value.counts.uploading ?? 0)

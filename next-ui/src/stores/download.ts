@@ -53,7 +53,9 @@ export const useDownloadStore = defineStore('download', () => {
   const uploadStatus = ref<UploadStatus>({ counts: {}, pending: [] })
   const queueStats = ref<QueueStats | null>(null)
   const speeds = ref<Record<string, number>>({})
-  let prevSample: Record<string, { done: number; ts: number }> = {}
+  /** 实时字节速度（bytes/s），由两次轮询的 bytes 差分得到 */
+  const byteSpeeds = ref<Record<string, number>>({})
+  let prevSample: Record<string, { done: number; bytes: number; ts: number }> = {}
   const integrityStatus = ref<IntegrityStatus>({ checked: 0, missingCount: 0, corruptCount: 0 })
 
   let lastDoneBytes = 0
@@ -205,21 +207,25 @@ export const useDownloadStore = defineStore('download', () => {
     return active ? 5000 : 30000
   }
 
-  /** 用两次轮询的页数差分算速度（页/秒），不额外打接口。 */
+  /** 用两次轮询的 done_pages / bytes 差分算速度（页或章/秒、bytes/s），不额外打接口。 */
   function sampleSpeeds() {
     const now = Date.now()
-    const next: Record<string, { done: number; ts: number }> = {}
+    const next: Record<string, { done: number; bytes: number; ts: number }> = {}
     const out: Record<string, number> = {}
+    const outBytes: Record<string, number> = {}
     for (const j of jobs.value) {
       if (j.state !== 'Running') continue
       const prev = prevSample[j.id]
       if (prev && now > prev.ts) {
-        out[j.id] = Math.max(0, (j.donePages ?? 0) - prev.done) / ((now - prev.ts) / 1000)
+        const dt = (now - prev.ts) / 1000
+        out[j.id] = Math.max(0, (j.donePages ?? 0) - prev.done) / dt
+        outBytes[j.id] = Math.max(0, (j.bytes ?? 0) - prev.bytes) / dt
       }
-      next[j.id] = { done: j.donePages ?? 0, ts: now }
+      next[j.id] = { done: j.donePages ?? 0, bytes: j.bytes ?? 0, ts: now }
     }
     prevSample = next
     speeds.value = out
+    byteSpeeds.value = outBytes
   }
 
   function schedule() {
@@ -277,6 +283,7 @@ export const useDownloadStore = defineStore('download', () => {
     uploadStatus,
     queueStats,
     speeds,
+    byteSpeeds,
     retryByKind,
     integrityStatus,
     stats,

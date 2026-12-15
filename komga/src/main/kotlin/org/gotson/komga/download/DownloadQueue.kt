@@ -316,19 +316,31 @@ class DownloadQueue(
   fun detail(id: String): Job? = load(id)
 
   /** 页级进度回写（执行器已按 1s 节流，这里直接写） */
-  private fun throttledProgress(id: String): (Int, Int, Int, String) -> Unit {
+  private fun throttledProgress(id: String): (Int, Int, Int, String, Long) -> Unit {
     var lastEmit = 0L
-    return { d, f, total, st ->
+    return { d, f, total, st, bytes ->
       if (id in cancelRequested) throw java.util.concurrent.CancellationException("已取消")
       val now = System.currentTimeMillis()
       if (now - lastEmit >= 400 || (total > 0 && d + f >= total)) {
         lastEmit = now
-        progressUpdate(id, d, f, total, st)
+        progressUpdate(id, d, f, total, st, bytes)
       }
     }
   }
 
-  private fun progressUpdate(id: String, done: Int, failed: Int, total: Int, states: String) {
+  /** 只写实时 bytes（系列任务用，不碰 done_pages/pages/page_states）。 */
+  private fun byteUpdate(id: String, bytes: Long) {
+    if (bytes <= 0) return
+    runCatching {
+      dsl
+        .update(t)
+        .set(DSL.field("bytes", Long::class.java), bytes)
+        .where(DSL.field("id").eq(id))
+        .execute()
+    }
+  }
+
+  private fun progressUpdate(id: String, done: Int, failed: Int, total: Int, states: String, bytes: Long) {
     if (id in cancelRequested) throw java.util.concurrent.CancellationException("已取消")
     runCatching {
       var q =
@@ -337,6 +349,8 @@ class DownloadQueue(
           .set(DSL.field("done_pages", Int::class.java), done)
           .set(DSL.field("failed_pages", Int::class.java), failed)
           .set(DSL.field("page_states", String::class.java), states)
+          // 2026-12-16：下载中实时字节（前端 MB/s / 字节 ETA），任务结束会被最终 bytes 覆盖
+          .set(DSL.field("bytes", Long::class.java), bytes)
       if (total > 0) q = q.set(DSL.field("pages", Int::class.java), total)
       q.where(DSL.field("id").eq(id)).execute()
     }
@@ -461,7 +475,7 @@ class DownloadQueue(
       // 系列任务是「多章」，页级进度会串台；先只给单本任务上报
       // 2026-12-15：逐页回调原来每页写一次库（每页还带整串 page_states，O(n) 增长）。
       // 节流为最多 400ms 一次 + 末页强制写；取消检查保持在每次回调上。
-      val onProgress: ((Int, Int, Int, String) -> Unit)? =
+      val onProgress: ((Int, Int, Int, String, Long) -> Unit)? =
         if (job.kind == "series") null else throttledProgress(id)
       if (job.kind == "series") {
         // 系列任务：done_pages 记「已完成章节数」，pages 记章节总数
@@ -480,7 +494,16 @@ class DownloadQueue(
             }
           }
         }
-        val result = executor.fetchSeries(job.sourceId, job.targetId, onChapter = onChapter, isCancelled = { id in cancelRequested })
+        // 系列任务：页级进度回调只用来更新实时 bytes（done_pages/pages 由 onChapter 维护）
+        val seriesByteProgress: (Int, Int, Int, String, Long) -> Unit = { _, _, _, _, b -> byteUpdate(id, b) }
+        val result =
+          executor.fetchSeries(
+            job.sourceId,
+            job.targetId,
+            progress = seriesByteProgress,
+            onChapter = onChapter,
+            isCancelled = { id in cancelRequested },
+          )
         val failureMsg = result.failures.joinToString("; ").takeIf { it.isNotBlank() }
         update(
           id,

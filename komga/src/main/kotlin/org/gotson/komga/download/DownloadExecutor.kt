@@ -98,7 +98,7 @@ class DownloadExecutor(
     comicId: String,
     chapterId: String?,
     imgRoots: List<String> = emptyList(),
-    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    progress: ((done: Int, failed: Int, total: Int, states: String, bytes: Long) -> Unit)? = null,
     isCancelled: () -> Boolean = { false },
   ): Result {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
@@ -147,7 +147,7 @@ class DownloadExecutor(
     sourceId: String,
     seriesId: String,
     imgRoots: List<String> = emptyList(),
-    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    progress: ((done: Int, failed: Int, total: Int, states: String, bytes: Long) -> Unit)? = null,
     // CUSTOM FORK 2026-12-13：系列任务按「第几章」上报，队列才能显示进度
     onChapter: ((done: Int, total: Int) -> Unit)? = null,
     isCancelled: () -> Boolean = { false },
@@ -167,6 +167,19 @@ class DownloadExecutor(
     val written = mutableListOf<Path>()
     val failures = mutableListOf<String>()
 
+    // 2026-12-16：系列任务的实时字节 = 已完成章节字节 + 当前章已下字节
+    var bytesDone = 0L
+    var chapterBytesMax = 0L
+    val wrappedProgress: ((Int, Int, Int, String, Long) -> Unit)? =
+      if (progress == null) {
+        null
+      } else {
+        { d, f, t, st, chBytes ->
+          if (chBytes > chapterBytesMax) chapterBytesMax = chBytes
+          progress(d, f, t, st, bytesDone + chBytes)
+        }
+      }
+
     chapters.forEachIndexed { idx, ch ->
       if (isCancelled()) throw java.util.concurrent.CancellationException("已取消")
       if (comicMetaWriter.exists(sourceId, seriesId, ch.id)) {
@@ -184,7 +197,7 @@ class DownloadExecutor(
           try {
             val descrambler = jmDescrambler(source, ch.id)
             val proxy = if (sourceId == "jm") jmImageProxy else null
-            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress, isCancelled)
+            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, wrappedProgress, isCancelled)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -225,6 +238,8 @@ class DownloadExecutor(
         written.add(target)
         logger.info("系列章节完成 {}/{} -> {}", idx + 1, chapters.size, target)
       }
+      bytesDone += chapterBytesMax
+      chapterBytesMax = 0L
     }
     return SeriesResult(sourceId, seriesId, chapters.size, total, written.map { it.toString() }, failures)
   }
@@ -315,7 +330,7 @@ class DownloadExecutor(
     proxyOverride: String? = null,
     descrambler: ((Path, String) -> Path)? = null,
     sourceId: String = "",
-    progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    progress: ((done: Int, failed: Int, total: Int, states: String, bytes: Long) -> Unit)? = null,
     isCancelled: () -> Boolean = { false },
   ): List<Path> {
     val proxy = proxyOverride ?: proxyUrl
@@ -338,6 +353,8 @@ class DownloadExecutor(
     // 2026-12-11: 页级进度（0=待下 1=完成 2=失败），节流 1s 回写数据库
     val pageStates = java.util.concurrent.atomic.AtomicIntegerArray(pages.size)
     val lastEmit = java.util.concurrent.atomic.AtomicLong(0)
+    // 2026-12-16：实时字节累计（成功页的文件大小），供前端显示 MB/s
+    val downloadedBytes = java.util.concurrent.atomic.AtomicLong(0)
     fun emit(force: Boolean = false) {
       val cb = progress ?: return
       val now = System.currentTimeMillis()
@@ -358,7 +375,7 @@ class DownloadExecutor(
       }
       // 取消是协作式的：回调抛 CancellationException 时不能被吞掉，否则取消不生效
       try {
-        cb(done, failed, pageStates.length(), sb.toString())
+        cb(done, failed, pageStates.length(), sb.toString(), downloadedBytes.get())
       } catch (e: java.util.concurrent.CancellationException) {
         throw e
       } catch (_: Exception) {
@@ -419,6 +436,7 @@ class DownloadExecutor(
                   if (resp.statusCode() in 200..299) {
                     // 2026-12-15：webp 无编码器 → descramble 退回 PNG 时，这里拿到改好扩展名的新文件
                     val outFile = descrambler?.invoke(target, url) ?: target
+                    runCatching { downloadedBytes.addAndGet(Files.size(outFile)) }
                     pageStates.set(i, 1)
                     emit()
                     Thread.sleep(300) // 站点限流敏感：成功也留间隔

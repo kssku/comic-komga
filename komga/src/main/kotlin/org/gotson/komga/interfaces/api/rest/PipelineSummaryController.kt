@@ -20,16 +20,29 @@ import org.springframework.web.bind.annotation.RestController
 class PipelineSummaryController(
   private val dsl: DSLContext,
 ) {
+  private val cache = java.util.concurrent.atomic.AtomicReference<Pair<Long, Map<String, Any?>>?>(null)
+  private val cacheTtlMs = 15_000L
+
   @GetMapping("summary")
   @Operation(summary = "Pipeline summary", description = "Aggregated progress counts for media / cover / tag / archive")
-  fun summary(): Map<String, Any?> =
-    mapOf(
-      "media" to grouped("select m.status, count(*) from media m join book b on b.id = m.book_id where b.deleted_date is null group by m.status"),
-      "coverTasks" to grouped("select state, count(*) from cover_tasks group by state"),
-      "tagTasks" to grouped("select state, count(*) from tag_tasks group by state"),
-      "coverKeys" to scalar("select count(*) from cover_keys"),
-      "archiveFiles" to scalar("select count(*) from comic_meta.archive_file"),
-    )
+  fun summary(): Map<String, Any?> {
+    // 2026-12-15：几张大表的 group by 一次约 0.4~0.55s，流水线页 10s 轮询会反复打全库扫描；
+    // 加 15s TTL 缓存（单实例，够用），轮询命中缓存时基本零成本。
+    val now = System.currentTimeMillis()
+    cache.get()?.let { (ts, data) ->
+      if (now - ts < cacheTtlMs) return data
+    }
+    val data =
+      mapOf(
+        "media" to grouped("select m.status, count(*) from media m join book b on b.id = m.book_id where b.deleted_date is null group by m.status"),
+        "coverTasks" to grouped("select state, count(*) from cover_tasks group by state"),
+        "tagTasks" to grouped("select state, count(*) from tag_tasks group by state"),
+        "coverKeys" to scalar("select count(*) from cover_keys"),
+        "archiveFiles" to scalar("select count(*) from comic_meta.archive_file"),
+      )
+    cache.set(now to data)
+    return data
+  }
 
   private fun grouped(sql: String): Map<String, Long>? =
     runCatching {

@@ -101,6 +101,11 @@ spring:
       max-in-memory-size: 10MB
 
 server:
+  # 2026-12-15：开启响应压缩（JSON/JS/CSS/HTML），/server/metrics 51KB、书籍列表等显著变小
+  compression:
+    enabled: true
+    mime-types: application/json,application/javascript,text/javascript,text/css,text/html,text/plain,text/xml,image/svg+xml
+    min-response-size: 1024
   servlet:
     session:
       cookie:

@@ -423,9 +423,19 @@ class DownloadQueue(
         dsl
           .select(DSL.field("id", String::class.java))
           .from(t)
-          .where(DSL.field("state").eq("Failed").and(
-            if (errorKind.isNullOrBlank()) DSL.noCondition() else DSL.field("error_kind").eq(errorKind)
-          ))
+          .where(
+            DSL.field("state").eq("Failed").and(
+              when {
+                errorKind.isNullOrBlank() -> DSL.noCondition()
+                // stats() 把 error_kind 为 NULL/空 的也归到 "unknown" 组；重试该组时必须一起匹配
+                errorKind == "unknown" ->
+                  DSL.field("error_kind").isNull
+                    .or(DSL.field("error_kind").eq(""))
+                    .or(DSL.field("error_kind").eq("unknown"))
+                else -> DSL.field("error_kind").eq(errorKind)
+              },
+            ),
+          )
           .limit(200)
           .fetch()
           .map { it.value1() }
@@ -471,14 +481,17 @@ class DownloadQueue(
           }
         }
         val result = executor.fetchSeries(job.sourceId, job.targetId, onChapter = onChapter, isCancelled = { id in cancelRequested })
+        val failureMsg = result.failures.joinToString("; ").takeIf { it.isNotBlank() }
         update(
           id,
           if (result.failures.isEmpty()) State.Done else State.Failed,
-          message = result.failures.joinToString("; ").takeIf { it.isNotBlank() },
+          message = failureMsg,
           pages = result.chapters,
           bytes = result.bytes,
           path = result.paths.firstOrNull(),
           finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
+          // 2026-12-15：系列任务有失败章节时原来没写 error_kind → 统计归到 unknown、重试分组查不到
+          errorKind = failureMsg?.let { classifyError(it) },
         )
       } else {
         val result =

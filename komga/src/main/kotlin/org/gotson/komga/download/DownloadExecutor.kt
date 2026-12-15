@@ -410,7 +410,7 @@ class DownloadExecutor(
                   } else if (attempt == 0) {
                     url
                   } else {
-                    rotateHost(url, imgRoots, attempt)
+                    rotateHost(url, imgRoots, attempt, sourceId)
                   }
                 // CUSTOM FORK 2026-12-10: 图床已切 Cloudflare，JVM 的 TLS 指纹被拒
                 // （Remote host terminated handshake）；改由本机取图服务用浏览器指纹代取。
@@ -512,16 +512,25 @@ class DownloadExecutor(
     url: String,
     imgRoots: List<String>,
     attempt: Int,
+    sourceId: String = "",
   ): String =
     runCatching {
       val uri = URI.create(url)
       val host = uri.host ?: return@runCatching url
       val root = host.substringAfter('.', "")
-      val roots = imgRoots.ifEmpty { listOf(root) }
-      val newRoot = roots[attempt % roots.size]
-      val newSub = listOf("img2", "img3", "img4", "img5")[attempt % 4]
+      val newHost =
+        if (sourceId == "jm") {
+          // 2026-12-16：jm 图床只认 cdn-msp*.<root>；原来的 img2~img5.<root> 不存在，
+          // 每次重试都 SSLHandshakeException 空转、拖慢章节
+          listOf("cdn-msp2", "cdn-msp", "cdn-msp3", "cdn-msp12")[attempt % 4] + "." + root
+        } else {
+          val roots = imgRoots.ifEmpty { listOf(root) }
+          val newRoot = roots[attempt % roots.size]
+          val newSub = listOf("img2", "img3", "img4", "img5")[attempt % 4]
+          "$newSub.$newRoot"
+        }
       val query = uri.rawQuery?.let { "?$it" } ?: ""
-      "https://$newSub.$newRoot${uri.rawPath}$query"
+      "https://$newHost${uri.rawPath}$query"
     }.getOrDefault(url)
 
   private fun packOneshot(
@@ -589,6 +598,10 @@ class DownloadExecutor(
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
   }
 
+  // 2026-12-16：jm 长条图解码+还原很吃内存（800×16000 的 ARGB 一张就 ~50MB），
+  // 12 页并发时把 768MB 堆打满 →「jm 还原失败: Java heap space」→ 花图。限制同时还原 2 张。
+  private val descrambleSem = java.util.concurrent.Semaphore(2)
+
   /** jm 图片乱序还原器；其它源返回 null。返回落在磁盘上的最终文件（webp 回退 PNG 时扩展名会变）。 */
   private fun jmDescrambler(
     source: DownloadSource,
@@ -606,17 +619,22 @@ class DownloadExecutor(
         val stem = org.gotson.komga.download.jm.JmScramble.stemOf(url)
         val bn = org.gotson.komga.download.jm.JmScramble.blockNum(cid, stem, ext, scrambleId)
         if (bn > 0) {
-          val raw = Files.readAllBytes(file)
-          val fixed = org.gotson.komga.download.jm.JmScramble.descramble(raw, bn, ext)
-          if (fixed !== raw) {
-            Files.write(file, fixed)
-            // 2026-12-15：webp 无编码器 → descramble 输出的是 PNG 字节，扩展名跟着改，避免 .webp 里装 PNG
-            val outFormat = org.gotson.komga.download.jm.JmScramble.resolveOutputFormat(ext)
-            if (outFormat != ext) {
-              val renamed = file.resolveSibling(file.fileName.toString().substringBeforeLast('.') + "." + outFormat)
-              Files.move(file, renamed, StandardCopyOption.REPLACE_EXISTING)
-              out = renamed
+          descrambleSem.acquire()
+          try {
+            val raw = Files.readAllBytes(file)
+            val fixed = org.gotson.komga.download.jm.JmScramble.descramble(raw, bn, ext)
+            if (fixed !== raw) {
+              Files.write(file, fixed)
+              // 2026-12-15：webp 无编码器 → descramble 输出的是 PNG 字节，扩展名跟着改，避免 .webp 里装 PNG
+              val outFormat = org.gotson.komga.download.jm.JmScramble.resolveOutputFormat(ext)
+              if (outFormat != ext) {
+                val renamed = file.resolveSibling(file.fileName.toString().substringBeforeLast('.') + "." + outFormat)
+                Files.move(file, renamed, StandardCopyOption.REPLACE_EXISTING)
+                out = renamed
+              }
             }
+          } finally {
+            descrambleSem.release()
           }
         }
       }.onFailure { logger.warn("jm 还原失败 {}: {}", url, it.message) }

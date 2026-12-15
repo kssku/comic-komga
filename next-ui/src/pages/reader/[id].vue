@@ -1,5 +1,12 @@
 <template>
-  <div class="reader" :class="`reader--bg-${settings.bg}`" @click.self="onBackdropClick">
+  <EpubReader
+    v-if="isEpub"
+    :book-id="bookId"
+    :title="title"
+    :incognito="incognito"
+    @exit="exitReader"
+  />
+  <div v-else class="reader" :class="`reader--bg-${settings.bg}`" @click.self="onBackdropClick">
     <header class="rb" :class="{ 'rb--hidden': !barVisible }">
       <div class="rb-side">
         <button type="button" class="rbtn" aria-label="退出阅读" title="退出 (Esc)" @click="exitReader">
@@ -190,6 +197,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute, useRouter } from 'vue-router'
 import { apiJson } from '@/functions/api'
 import { ApiBaseUrl } from '@/api/base'
+import EpubReader from '@/components/reader/EpubReader.vue'
 
 interface BookInfo {
   id: string
@@ -272,6 +280,7 @@ watch(
 )
 
 const title = computed(() => book.value?.metadata?.title || book.value?.name || '阅读')
+const isEpub = computed(() => (book.value?.media?.mediaType ?? '').toLowerCase().includes('epub'))
 const pageCount = computed(() => book.value?.media?.pagesCount ?? 0)
 const classicUrl = computed(
   () => `${ApiBaseUrl.noSlash}/classic/book/${encodeURIComponent(bookId.value)}/read?incognito=${incognito.value}`,
@@ -339,6 +348,10 @@ async function load() {
   error.value = ''
   try {
     const d = await apiJson<BookInfo>(`/api/v1/books/${encodeURIComponent(bookId.value)}`)
+    if ((d.media?.mediaType ?? '').toLowerCase().includes('epub')) {
+      book.value = d
+      return
+    }
     let count = d.media?.pagesCount ?? 0
     if (count === 0) {
       // 未分析的书（mediaStatus=UNKNOWN）pagesCount=0，但 /pages 仍能列出页面：

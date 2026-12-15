@@ -7,13 +7,9 @@ export function bookReaderUrl(
   readListId?: string,
 ): string | undefined {
   if (!bookId) return undefined
-  // 2026-12-15：漫画（非 EPUB）走 next-ui 自己的阅读器 /reader/:id；
-  // EPUB 阅读器仍在经典 UI 里（/classic/book/:id/read-epub），下一步再迁。
-  if (epub) {
-    let url = `${ApiBaseUrl.noSlash}/classic/book/${bookId}/read-epub?incognito=${incognito}`
-    if (readListId) url += `&context=READLIST&contextId=${readListId}`
-    return url
-  }
+  // 2026-12-15：漫画与 EPUB 统一走 next-ui 的 /reader/:id，阅读器按 mediaType 自动分流
+  // （EPUB 的 epub 参数只保留在签名里兼容调用方）
+  void epub
   let url = `${ApiBaseUrl.noSlash}/reader/${bookId}?incognito=${incognito}`
   if (readListId) url += `&readListId=${readListId}`
   return url

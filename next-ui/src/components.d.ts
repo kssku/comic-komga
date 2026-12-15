@@ -197,6 +197,7 @@ declare module 'vue' {
     PosterSizeSlider: typeof import('./components/PosterSizeSlider.vue')['default']
     PosterUpload: typeof import('./components/poster/PosterUpload.vue')['default']
     PresentationSelector: typeof import('./components/PresentationSelector.vue')['default']
+    ReaderEpubReader: typeof import('./components/reader/EpubReader.vue')['default']
     ReadlistAddTo: typeof import('./components/readlist/AddTo.vue')['default']
     ReadlistCard: typeof import('./components/readlist/card/ReadlistCard.vue')['default']
     ReadlistDeletionWarning: typeof import('./components/readlist/DeletionWarning.vue')['default']

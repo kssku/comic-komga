@@ -1,383 +1,163 @@
 <template>
-  <div
-    class="reader"
-    :class="`reader--bg-${settings.bg}`"
-    @click.self="onBackdropClick"
-  >
-    <!-- 顶栏 -->
-    <header class="reader-bar" :class="{ 'reader-bar--hidden': !barVisible }">
-      <v-btn
-        icon="i-mdi:arrow-left"
-        variant="text"
-        density="compact"
-        color="white"
-        aria-label="退出阅读"
-        @click="exitReader"
-      />
-      <div class="reader-title">{{ title }}</div>
-      <div class="reader-counter">{{ currentPage }} / {{ pageCount }}</div>
-      <v-spacer />
-      <v-btn
-        v-if="prevBook"
-        icon="i-mdi:skip-previous"
-        variant="text"
-        density="compact"
-        color="white"
-        title="上一本"
-        @click="goPrevBook"
-      />
-      <v-btn
-        v-if="nextBook"
-        icon="i-mdi:skip-next"
-        variant="text"
-        density="compact"
-        color="white"
-        title="下一本"
-        @click="goNextBook"
-      />
-      <v-btn
-        v-if="settings.mode !== 'scroll'"
-        icon="i-mdi:magnify-minus-outline"
-        variant="text"
-        density="compact"
-        color="white"
-        title="缩小"
-        @click="zoomOut"
-      />
-      <v-chip
-        v-if="settings.mode !== 'scroll'"
-        size="x-small"
-        variant="tonal"
-        color="white"
-        class="reader-zoom-chip"
-        @click="resetZoom"
-      >
-        {{ Math.round(zoom * 100) }}%
-      </v-chip>
-      <v-btn
-        v-if="settings.mode !== 'scroll'"
-        icon="i-mdi:magnify-plus-outline"
-        variant="text"
-        density="compact"
-        color="white"
-        title="放大"
-        @click="zoomIn"
-      />
-      <v-btn
-        icon="i-mdi:view-carousel-outline"
-        variant="text"
-        density="compact"
-        color="white"
-        title="页面缩略图"
-        @click="toggleThumbs"
-      />
-      <v-btn
-        icon="i-mdi:tune-variant"
-        variant="text"
-        density="compact"
-        color="white"
-        title="阅读设置"
-        @click="toggleSettings"
-      />
-      <v-btn
-        :icon="isFullscreen ? 'i-mdi:fullscreen-exit' : 'i-mdi:fullscreen'"
-        variant="text"
-        density="compact"
-        color="white"
-        title="全屏"
-        @click="toggleFullscreen"
-      />
+  <div class="reader" :class="`reader--bg-${settings.bg}`" @click.self="onBackdropClick">
+    <header class="rb" :class="{ 'rb--hidden': !barVisible }">
+      <div class="rb-side">
+        <button type="button" class="rbtn" aria-label="退出阅读" title="退出 (Esc)" @click="exitReader">
+          <v-icon icon="i-mdi:arrow-left" size="22" />
+        </button>
+        <div class="rb-title" :title="title">{{ title }}</div>
+      </div>
+      <div class="rb-side">
+        <div class="rb-counter" aria-live="polite">{{ currentPage }}<span> / {{ pageCount }}</span></div>
+        <button v-if="prevBook" type="button" class="rbtn" title="上一本" @click="goPrevBook">
+          <v-icon icon="i-mdi:skip-previous" size="20" />
+        </button>
+        <button v-if="nextBook" type="button" class="rbtn" title="下一本" @click="goNextBook">
+          <v-icon icon="i-mdi:skip-next" size="20" />
+        </button>
+        <div v-if="settings.mode !== 'scroll'" class="rgroup">
+          <button type="button" class="rbtn rbtn--sm" title="缩小 (-)" @click="zoomOut">
+            <v-icon icon="i-mdi:minus" size="18" />
+          </button>
+          <button type="button" class="rpct" title="复位缩放 (0)" @click="resetZoom">{{ Math.round(zoom * 100) }}%</button>
+          <button type="button" class="rbtn rbtn--sm" title="放大 (+)" @click="zoomIn">
+            <v-icon icon="i-mdi:plus" size="18" />
+          </button>
+        </div>
+        <div class="rgroup">
+          <button type="button" class="rbtn rbtn--sm" :class="{ 'rbtn--on': thumbOpen }" title="页面缩略图" @click="toggleThumbs">
+            <v-icon icon="i-mdi:view-carousel-outline" size="20" />
+          </button>
+          <button type="button" class="rbtn rbtn--sm" :class="{ 'rbtn--on': settingsOpen }" title="阅读设置" @click="toggleSettings">
+            <v-icon icon="i-mdi:tune-variant" size="20" />
+          </button>
+        </div>
+        <button type="button" class="rbtn" :title="isFullscreen ? '退出全屏 (f)' : '全屏 (f)'" @click="toggleFullscreen">
+          <v-icon :icon="isFullscreen ? 'i-mdi:fullscreen-exit' : 'i-mdi:fullscreen'" size="20" />
+        </button>
+      </div>
     </header>
 
-    <!-- 页码滑块（顶栏显示时） -->
-    <div
-      v-show="barVisible && pageCount > 1"
-      class="reader-slider"
-    >
-      <input
-        v-model.number="sliderPage"
-        type="range"
-        min="1"
-        :max="pageCount"
-        @change="onSlider"
-      />
-    </div>
+    <section v-if="settingsOpen" class="rpanel rpanel--settings" role="dialog" aria-label="阅读设置" @click.stop>
+      <header class="rpanel-head">
+        <span class="rpanel-title">阅读设置</span>
+        <button type="button" class="rbtn rbtn--sm" title="关闭" @click="settingsOpen = false">
+          <v-icon icon="i-mdi:close" size="18" />
+        </button>
+      </header>
+      <div class="rs">
+        <div class="rs-label">阅读模式</div>
+        <v-btn-toggle v-model="settings.mode" mandatory divided density="compact" variant="tonal" color="primary" class="rs-seg">
+          <v-btn value="scroll" class="rs-seg-btn">滚动</v-btn>
+          <v-btn value="single" class="rs-seg-btn">单页</v-btn>
+          <v-btn value="double" class="rs-seg-btn">双页</v-btn>
+        </v-btn-toggle>
+      </div>
+      <div class="rs">
+        <div class="rs-label">页面适配</div>
+        <v-btn-toggle v-model="settings.fit" mandatory divided density="compact" variant="tonal" color="primary" class="rs-seg">
+          <v-btn value="width" class="rs-seg-btn">适应宽度</v-btn>
+          <v-btn value="height" class="rs-seg-btn">适应高度</v-btn>
+          <v-btn value="original" class="rs-seg-btn">原始大小</v-btn>
+        </v-btn-toggle>
+      </div>
+      <div class="rs">
+        <div class="rs-label">背景</div>
+        <v-btn-toggle v-model="settings.bg" mandatory divided density="compact" variant="tonal" color="primary" class="rs-seg">
+          <v-btn value="black" class="rs-seg-btn">黑</v-btn>
+          <v-btn value="gray" class="rs-seg-btn">灰</v-btn>
+          <v-btn value="white" class="rs-seg-btn">白</v-btn>
+        </v-btn-toggle>
+      </div>
+      <div class="rs-divider" />
+      <label class="rs-switch">
+        <span>从右到左阅读（单页 / 双页）</span>
+        <v-switch v-model="settings.rtl" color="primary" density="compact" hide-details inset />
+      </label>
+      <label class="rs-switch">
+        <span>双页：封面单独显示</span>
+        <v-switch v-model="settings.coverOffset" color="primary" density="compact" hide-details inset />
+      </label>
+      <label class="rs-switch">
+        <span>读完自动下一本</span>
+        <v-switch v-model="settings.autoNext" color="primary" density="compact" hide-details inset />
+      </label>
+      <div class="rs-divider" />
+      <div class="rs-keys">
+        <kbd>←</kbd> <kbd>→</kbd> 翻页 · <kbd>空格</kbd> 下一页 · <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> 缩放 · <kbd>Esc</kbd> 退出
+      </div>
+      <a :href="classicUrl" target="_blank" rel="noopener" class="rs-link">
+        <v-icon icon="i-mdi:open-in-new" size="14" />
+        用经典阅读器打开
+      </a>
+    </section>
 
-    <!-- 设置面板 -->
-    <div
-      v-if="settingsOpen"
-      class="reader-settings"
-      @click.stop
-    >
-      <div class="rs-row">
-        <span class="rs-label">阅读模式</span>
-        <v-btn-toggle
-          v-model="settings.mode"
-          density="compact"
-          mandatory
-          divided
-        >
-          <v-btn value="scroll" size="small">滚动</v-btn>
-          <v-btn value="single" size="small">单页</v-btn>
-          <v-btn value="double" size="small">双页</v-btn>
-        </v-btn-toggle>
-      </div>
-      <div class="rs-row">
-        <span class="rs-label">适配</span>
-        <v-btn-toggle
-          v-model="settings.fit"
-          density="compact"
-          mandatory
-          divided
-        >
-          <v-btn value="width" size="small">宽</v-btn>
-          <v-btn value="height" size="small">高</v-btn>
-          <v-btn value="original" size="small">原图</v-btn>
-        </v-btn-toggle>
-      </div>
-      <div class="rs-row">
-        <span class="rs-label">背景</span>
-        <v-btn-toggle
-          v-model="settings.bg"
-          density="compact"
-          mandatory
-          divided
-        >
-          <v-btn value="black" size="small">黑</v-btn>
-          <v-btn value="gray" size="small">灰</v-btn>
-          <v-btn value="white" size="small">白</v-btn>
-        </v-btn-toggle>
-      </div>
-      <div class="rs-row">
-        <span class="rs-label">从右到左阅读（单页/双页）</span>
-        <v-switch
-          v-model="settings.rtl"
-          color="primary"
-          density="compact"
-          hide-details
-        />
-      </div>
-      <div class="rs-row">
-        <span class="rs-label">双页：封面单独显示</span>
-        <v-switch
-          v-model="settings.coverOffset"
-          color="primary"
-          density="compact"
-          hide-details
-        />
-      </div>
-      <div class="rs-row">
-        <span class="rs-label">读完自动下一本</span>
-        <v-switch
-          v-model="settings.autoNext"
-          color="primary"
-          density="compact"
-          hide-details
-        />
-      </div>
-      <div class="rs-row rs-row--hint">
-        快捷键：←/→ 翻页 · 空格 下一页 · PageUp/PageDown · Home/End · + / - / 0 缩放 · Esc 退出
-      </div>
-      <div class="rs-row">
-        <a
-          :href="classicUrl"
-          target="_blank"
-          class="rs-link"
-        >用经典阅读器打开</a>
-        <v-btn
-          size="small"
-          variant="text"
-          @click="settingsOpen = false"
-        >
-          关闭
-        </v-btn>
-      </div>
-    </div>
-
-    <!-- 缩略图面板 -->
-    <aside
-      v-if="thumbOpen"
-      class="reader-thumbs"
-      @click.stop
-    >
-      <div class="reader-thumbs-head">
-        页面缩略图
-        <v-btn
-          icon="i-mdi:close"
-          size="small"
-          variant="text"
-          color="white"
-          @click="thumbOpen = false"
-        />
-      </div>
-      <div class="reader-thumbs-grid">
-        <button
-          v-for="n in pageCount"
-          :key="n"
-          class="reader-thumb"
-          :class="{ 'reader-thumb--active': n === currentPage }"
-          @click="jumpFromThumb(n)"
-        >
-          <img
-            :src="`${pageUrl(n)}/thumbnail`"
-            loading="lazy"
-            alt=""
-          />
-          <span>{{ n }}</span>
+    <aside v-if="thumbOpen" class="rpanel rpanel--thumbs" @click.stop>
+      <header class="rpanel-head">
+        <span class="rpanel-title">页面缩略图</span>
+        <button type="button" class="rbtn rbtn--sm" title="关闭" @click="thumbOpen = false">
+          <v-icon icon="i-mdi:close" size="18" />
+        </button>
+      </header>
+      <div class="rthumbs">
+        <button v-for="n in pageCount" :key="n" type="button" class="rthumb" :class="{ 'rthumb--on': n === currentPage }" @click="jumpFromThumb(n)">
+          <img :src="`${pageUrl(n)}/thumbnail`" loading="lazy" alt="" />
+          <span class="rthumb-num">{{ n }}</span>
         </button>
       </div>
     </aside>
 
-    <!-- 顶栏隐藏时的呼出热区 -->
-    <div
-      v-if="!barVisible"
-      class="reader-hotspot"
-      @click="barVisible = true"
-    />
+    <div v-if="!barVisible" class="rhotspot" @click="barVisible = true" />
 
-    <div
-      v-if="error"
-      class="reader-center"
-    >
-      <v-alert
-        type="error"
-        variant="tonal"
-        class="ma-4"
-      >
-        {{ error }}
-        <template #append>
-          <v-btn
-            size="small"
-            variant="text"
-            @click="load"
-          >
-            重试
-          </v-btn>
-        </template>
-      </v-alert>
+    <div v-if="error" class="rcenter">
+      <div class="rmsg">
+        <v-icon icon="i-mdi:alert-circle-outline" size="28" />
+        <div>{{ error }}</div>
+        <button type="button" class="rbtn-ghost" @click="load">重试</button>
+      </div>
     </div>
-
-    <div
-      v-else-if="loading && !book"
-      class="reader-center"
-    >
-      <v-progress-circular
-        indeterminate
-        color="white"
-      />
+    <div v-else-if="loading && !book" class="rcenter">
+      <v-progress-circular indeterminate color="white" size="32" />
     </div>
-
-    <div
-      v-else-if="pageCount === 0"
-      class="reader-center reader-empty"
-    >
-      这本书没有可阅读的页面（媒体状态：{{ book?.media?.status || '未知' }}）
+    <div v-else-if="pageCount === 0" class="rcenter">
+      <div class="rmsg">
+        <v-icon icon="i-mdi:book-open-page-variant-outline" size="28" />
+        <div>这本书没有可阅读的页面（媒体状态：{{ book?.media?.status || '未知' }}）</div>
+      </div>
     </div>
 
     <template v-else>
-      <!-- 滚动模式：垂直条漫，原生懒加载 -->
-      <div
-        v-if="settings.mode === 'scroll'"
-        ref="scrollEl"
-        class="reader-scroll"
-        @click="onScrollAreaClick"
-      >
-        <div
-          v-for="n in pageCount"
-          :key="n"
-          :ref="(el) => setPageEl(n, el)"
-          :data-page="n"
-          class="reader-page"
-        >
-          <img
-            v-if="!imgError[n]"
-            :src="pageUrl(n)"
-            class="reader-img"
-            :class="`reader-img--${settings.fit}`"
-            loading="lazy"
-            decoding="async"
-            alt=""
-            @error="imgError[n] = true"
-          />
-          <div
-            v-else
-            class="reader-broken"
-          >
+      <div v-if="settings.mode === 'scroll'" ref="scrollEl" class="rscroll" @click="onScrollAreaClick">
+        <div v-for="n in pageCount" :key="n" :ref="(el) => setPageEl(n, el)" :data-page="n" class="rpage">
+          <img v-if="!imgError[n]" :src="pageUrl(n)" class="rimg" :class="`rimg--${settings.fit}`" loading="lazy" decoding="async" alt="" @error="imgError[n] = true" />
+          <div v-else class="rbroken">
             第 {{ n }} 页加载失败
-            <v-btn
-              size="small"
-              variant="text"
-              color="white"
-              @click="retryPage(n)"
-            >
-              重试
-            </v-btn>
+            <button type="button" class="rbtn-ghost" @click="retryPage(n)">重试</button>
           </div>
         </div>
       </div>
-
-      <!-- 单页 / 双页 -->
-      <div
-        v-else
-        class="reader-single"
-        @wheel="onWheel"
-        @touchstart="onTouchStart"
-        @touchend="onTouchEnd"
-        @pointerdown="onPointerDown"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerUp"
-      >
-        <div
-          class="reader-pages"
-          :class="{ 'reader-pages--rtl': settings.mode === 'double' && settings.rtl }"
-          :style="imgStyle"
-        >
-          <template
-            v-for="n in visiblePages"
-            :key="n"
-          >
-            <img
-              v-if="!imgError[n]"
-              :src="pageUrl(n)"
-              class="reader-img"
-              :class="`reader-img--${settings.fit}`"
-              decoding="async"
-              alt=""
-              draggable="false"
-              @error="imgError[n] = true"
-            />
-            <div
-              v-else
-              class="reader-broken"
-            >
+      <div v-else class="rsingle" @wheel="onWheel" @touchstart="onTouchStart" @touchend="onTouchEnd" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
+        <div class="rpages" :class="{ 'rpages--rtl': settings.mode === 'double' && settings.rtl }" :style="imgStyle">
+          <template v-for="n in visiblePages" :key="n">
+            <img v-if="!imgError[n]" :src="pageUrl(n)" class="rimg" :class="`rimg--${settings.fit}`" decoding="async" alt="" draggable="false" @error="imgError[n] = true" />
+            <div v-else class="rbroken">
               第 {{ n }} 页加载失败
-              <v-btn
-                size="small"
-                variant="text"
-                color="white"
-                @click="retryPage(n)"
-              >
-                重试
-              </v-btn>
+              <button type="button" class="rbtn-ghost" @click="retryPage(n)">重试</button>
             </div>
           </template>
         </div>
-        <!-- 点击热区：左 28% 上一页 / 右 28% 下一页 / 中间切换工具条（双页时左右按 RTL 翻转） -->
-        <div
-          class="reader-zone reader-zone--left"
-          @click="clickPrev"
-        />
-        <div
-          class="reader-zone reader-zone--mid"
-          @click="barVisible = !barVisible"
-        />
-        <div
-          class="reader-zone reader-zone--right"
-          @click="clickNext"
-        />
+        <div class="rzone rzone--left" @click="clickPrev" />
+        <div class="rzone rzone--mid" @click="barVisible = !barVisible" />
+        <div class="rzone rzone--right" @click="clickNext" />
       </div>
     </template>
+
+    <div v-if="pageCount > 1" ref="progressEl" class="rprogress" :class="{ 'rprogress--on': seeking }" @pointerdown="onProgressDown" @pointermove="onProgressMove" @pointerup="onProgressUp" @pointercancel="onProgressUp">
+      <div class="rprogress-track">
+        <div class="rprogress-fill" :style="{ width: progressPct + '%' }" />
+      </div>
+      <div v-if="seeking" class="rprogress-bubble" :style="{ left: seekPct + '%' }">{{ seekPage }}</div>
+    </div>
   </div>
 </template>
 
@@ -415,7 +195,6 @@ const book = ref<BookInfo | null>(null)
 const loading = ref(false)
 const error = ref('')
 const currentPage = ref(1)
-const sliderPage = ref(1)
 const barVisible = ref(true)
 const imgError = reactive<Record<number, boolean>>({})
 const scrollEl = ref<HTMLElement | null>(null)
@@ -511,7 +290,6 @@ const imgStyle = computed(() => {
 })
 
 watch(currentPage, (v) => {
-  sliderPage.value = v
   zoom.value = 1
   pan.x = 0
   pan.y = 0
@@ -542,7 +320,6 @@ async function load() {
     let start = rp && !rp.completed ? Math.max(1, Math.min(rp.page ?? 1, Math.max(1, count))) : 1
     if (settings.value.mode === 'double') start = snapDoubleStart(start)
     currentPage.value = start
-    sliderPage.value = start
     await nextTick()
     if (settings.value.mode === 'scroll') {
       scrollToPage(start, false)
@@ -633,8 +410,43 @@ function goTo(n: number) {
   if (settings.value.mode === 'scroll') scrollToPage(p)
 }
 
-function onSlider() {
-  goTo(sliderPage.value)
+// ─── 底部进度条：点击/拖动跳页 ───────────────────────────────────────────────
+const progressEl = ref<HTMLElement | null>(null)
+const seeking = ref(false)
+const seekPage = ref(1)
+
+const progressPct = computed(() => {
+  if (pageCount.value <= 1) return 0
+  return ((currentPage.value - 1) / (pageCount.value - 1)) * 100
+})
+const seekPct = computed(() => {
+  if (pageCount.value <= 1) return 0
+  return ((seekPage.value - 1) / (pageCount.value - 1)) * 100
+})
+
+function updateSeek(e: PointerEvent) {
+  const el = progressEl.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+  seekPage.value = Math.round(1 + ratio * (Math.max(1, pageCount.value - 1)))
+}
+
+function onProgressDown(e: PointerEvent) {
+  if (pageCount.value <= 1) return
+  seeking.value = true
+  seekPage.value = currentPage.value
+  updateSeek(e)
+  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+}
+function onProgressMove(e: PointerEvent) {
+  if (seeking.value) updateSeek(e)
+}
+function onProgressUp(e: PointerEvent) {
+  if (!seeking.value) return
+  updateSeek(e)
+  seeking.value = false
+  goTo(seekPage.value)
 }
 
 function jumpFromThumb(n: number) {
@@ -918,7 +730,6 @@ watch(bookId, async () => {
   book.value = null
   error.value = ''
   currentPage.value = 1
-  sliderPage.value = 1
   zoom.value = 1
   pan.x = 0
   pan.y = 0
@@ -944,258 +755,104 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .reader {
+  --rb-fg: rgba(255, 255, 255, 0.92);
+  --rb-dim: rgba(255, 255, 255, 0.55);
+  --rb-border: rgba(255, 255, 255, 0.08);
+  --rb-hover: rgba(255, 255, 255, 0.12);
   position: fixed;
   inset: 0;
   z-index: 2000;
   overflow: hidden;
   user-select: none;
-  color: #fff;
+  color: var(--rb-fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
-.reader--bg-black {
-  background: #000;
+.reader--bg-black { background: #0a0a0b; }
+.reader--bg-gray { background: #2a2a2d; }
+.reader--bg-white { background: #f5f5f5; }
+.rb {
+  position: absolute; top: 0; left: 0; right: 0; height: 56px; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 10px;
+  background: rgba(10, 10, 12, 0.58);
+  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid var(--rb-border);
+  transition: transform 0.22s ease, opacity 0.22s ease;
 }
-.reader--bg-gray {
-  background: #333;
+.rb--hidden { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.rb-side { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rb-title { max-width: 34vw; font-size: 13px; font-weight: 500; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+.rb-counter { font-variant-numeric: tabular-nums; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); white-space: nowrap; margin-right: 2px; }
+.rb-counter span { color: var(--rb-dim); }
+.rbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border: none; border-radius: 999px;
+  background: transparent; color: inherit; cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
 }
-.reader--bg-white {
-  background: #fff;
+.rbtn:hover { background: var(--rb-hover); }
+.rbtn:active { transform: scale(0.94); }
+.rbtn:focus-visible, .rpct:focus-visible, .rthumb:focus-visible, .rbtn-ghost:focus-visible { outline: 2px solid #78baec; outline-offset: 2px; }
+.rbtn--sm { width: 34px; height: 34px; }
+.rbtn--on { background: rgba(255, 255, 255, 0.16); }
+.rgroup { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); }
+.rpct { min-width: 52px; height: 34px; padding: 0 2px; border: none; border-radius: 999px; background: transparent; color: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.rpct:hover { background: var(--rb-hover); }
+.rpanel {
+  position: absolute; top: 64px; right: 12px; z-index: 20;
+  width: min(340px, calc(100vw - 24px));
+  background: rgba(18, 18, 22, 0.92);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--rb-border); border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); overflow: hidden;
 }
-.reader-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 52px;
-  padding: 0 8px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0.35));
-  color: #fff;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+.rpanel--thumbs { bottom: 14px; display: flex; flex-direction: column; }
+.rpanel-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px 16px; }
+.rpanel-title { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+.rthumbs { flex: 1; overflow-y: auto; padding: 4px 12px 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rthumb { position: relative; aspect-ratio: 3 / 4; padding: 0; border: 1px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, 0.05); overflow: hidden; cursor: pointer; }
+.rthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rthumb--on { border-color: #78baec; box-shadow: 0 0 0 1px rgba(120, 186, 236, 0.5); }
+.rthumb-num { position: absolute; right: 4px; bottom: 4px; padding: 1px 5px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); font-size: 10px; font-variant-numeric: tabular-nums; }
+.rs { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 0; }
+.rs-label { font-size: 12px; color: var(--rb-dim); }
+.rs-seg { width: 100%; display: flex; }
+.rs-seg-btn { flex: 1 1 0; min-width: 0; font-size: 12px; }
+.rs-divider { height: 1px; background: var(--rb-border); margin: 12px 16px 0; }
+.rs-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px; font-size: 12.5px; cursor: pointer; }
+.rs-keys { padding: 12px 16px 0; font-size: 11px; line-height: 1.9; color: var(--rb-dim); }
+.rs-keys kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--rb-border); }
+.rs-link { display: flex; align-items: center; gap: 6px; margin: 12px 16px 16px; color: #78baec; font-size: 12px; text-decoration: none; }
+.rs-link:hover { text-decoration: underline; }
+.rprogress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; height: 16px; display: flex; align-items: flex-end; cursor: pointer; touch-action: none; }
+.rprogress-track { width: 100%; height: 2px; background: rgba(255, 255, 255, 0.15); transition: height 0.15s ease; }
+.rprogress:hover .rprogress-track, .rprogress--on .rprogress-track { height: 5px; }
+.rprogress-fill { height: 100%; background: #78baec; border-radius: 0 3px 3px 0; transition: width 0.12s linear; }
+.rprogress-bubble { position: absolute; bottom: 16px; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.85); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.rhotspot { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 4; }
+.rscroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.rpage { display: flex; justify-content: center; }
+.rimg { display: block; max-width: none; }
+.rimg--width { width: 100%; height: auto; max-width: 100%; }
+.rimg--height { max-height: 100vh; max-width: 100vw; width: auto; height: auto; }
+.rimg--original { width: auto; height: auto; }
+.rsingle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: pan-x pan-y; }
+.rpages { display: flex; align-items: center; justify-content: center; transform-origin: center center; transition: transform 0.08s linear; cursor: grab; }
+.rpages--rtl { flex-direction: row-reverse; }
+.rzone { position: absolute; top: 0; bottom: 0; z-index: 2; }
+.rzone--left { left: 0; width: 28%; }
+.rzone--mid { left: 28%; right: 28%; }
+.rzone--right { right: 0; width: 28%; }
+.rcenter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.rmsg { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; color: var(--rb-fg); }
+.rbtn-ghost { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: inherit; padding: 6px 14px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+.rbtn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
+.rbroken { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; color: rgba(255, 255, 255, 0.75); font-size: 12px; }
+@media (max-width: 600px) {
+  .rb-title { max-width: 26vw; }
+  .rb-counter { display: none; }
 }
-.reader-bar--hidden {
-  transform: translateY(-100%);
-  opacity: 0;
-  pointer-events: none;
-}
-.reader-title {
-  max-width: 32vw;
-  font-size: 0.9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin: 0 6px;
-}
-.reader-counter {
-  font-size: 0.85rem;
-  opacity: 0.85;
-  white-space: nowrap;
-  margin: 0 6px;
-}
-.reader-zoom-chip {
-  cursor: pointer;
-}
-.reader-slider {
-  position: absolute;
-  top: 52px;
-  left: 0;
-  right: 0;
-  z-index: 9;
-  padding: 4px 16px 6px;
-  background: rgba(0, 0, 0, 0.35);
-}
-.reader-slider input[type='range'] {
-  width: 100%;
-  accent-color: #78baec;
-}
-.reader-settings {
-  position: absolute;
-  top: 56px;
-  right: 12px;
-  z-index: 20;
-  width: min(360px, calc(100vw - 24px));
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: rgba(20, 20, 24, 0.96);
-  color: #eee;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
-}
-.rs-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.rs-label {
-  font-size: 0.82rem;
-  opacity: 0.9;
-}
-.rs-row--hint {
-  font-size: 0.72rem;
-  opacity: 0.65;
-  display: block;
-  line-height: 1.5;
-}
-.rs-link {
-  color: #78baec;
-  font-size: 0.8rem;
-  text-decoration: underline;
-}
-.reader-thumbs {
-  position: absolute;
-  top: 56px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 20;
-  width: min(360px, calc(100vw - 24px));
-  background: rgba(20, 20, 24, 0.96);
-  color: #eee;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
-}
-.reader-thumbs-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  font-size: 0.85rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-.reader-thumbs-grid {
-  padding: 8px;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.reader-thumb {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 2px solid transparent;
-  border-radius: 4px;
-  padding: 4px;
-  color: #ccc;
-  font-size: 0.72rem;
-  cursor: pointer;
-}
-.reader-thumb--active {
-  border-color: rgb(var(--v-theme-primary));
-  color: #fff;
-}
-.reader-thumb img {
-  width: 100%;
-  height: auto;
-  display: block;
-  border-radius: 2px;
-}
-.reader-hotspot {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 36px;
-  z-index: 4;
-}
-.reader-scroll {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-.reader-page {
-  display: flex;
-  justify-content: center;
-}
-.reader-img {
-  display: block;
-  max-width: none;
-}
-.reader-img--width {
-  width: 100%;
-  height: auto;
-  max-width: 100%;
-}
-.reader-img--height {
-  max-height: 100vh;
-  max-width: 100vw;
-  width: auto;
-  height: auto;
-}
-.reader-img--original {
-  width: auto;
-  height: auto;
-}
-.reader-single {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: auto;
-  touch-action: pan-x pan-y;
-}
-.reader-pages {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  transition: transform 0.08s linear;
-  transform-origin: center center;
-  cursor: grab;
-}
-.reader-pages--rtl {
-  flex-direction: row-reverse;
-}
-.reader-zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 2;
-}
-.reader-zone--left {
-  left: 0;
-  width: 28%;
-}
-.reader-zone--mid {
-  left: 28%;
-  right: 28%;
-}
-.reader-zone--right {
-  right: 0;
-  width: 28%;
-}
-.reader-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
-}
-.reader-empty {
-  color: #ddd;
-  font-size: 0.95rem;
-}
-.reader-broken {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 32px 16px;
-  color: #ddd;
-  font-size: 0.9rem;
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
 }
 </style>
 

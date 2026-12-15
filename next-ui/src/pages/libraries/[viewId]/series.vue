@@ -45,9 +45,9 @@
           <template #activator="{ props }">
             <v-icon-btn
               v-bind="props"
-              v-ktooltip:bottom="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              v-ktooltip:bottom="$formatMessage(fork.ui.more)"
               icon="i-mdi:dots-vertical"
-              :aria-label="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              :aria-label="$formatMessage(fork.ui.more)"
             />
           </template>
           <v-card
@@ -183,6 +183,7 @@
 
 <script lang="ts" setup>
 import { useInfiniteQuery, useQuery } from '@pinia/colada'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { seriesListQuery, seriesListQueryInfinite } from '@/colada/series'
 import { bookListQuery, bookListQueryInfinite } from '@/colada/books'
 

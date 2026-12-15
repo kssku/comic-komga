@@ -144,6 +144,7 @@ export const authorsNamesQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['authors', 'names', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetAuthorsNames({
           query: { ...queryParams, ...pageParam },
@@ -246,6 +247,7 @@ export const notableEntitiesNamesQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['notableEntities', 'names', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetNotableEntitiesNames({
           query: { ...queryParams, ...pageParam },
@@ -293,6 +295,7 @@ export const genresQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['genres', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetGenres({
           query: { ...queryParams, ...pageParam },
@@ -364,6 +367,7 @@ export const tagsQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['tags', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetTags({
           query: { ...queryParams, ...pageParam },
@@ -411,6 +415,7 @@ export const publishersQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['publishers', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetPublishers({
           query: {
@@ -461,6 +466,7 @@ export const sharingLabelsQueryInfinite = defineInfiniteQueryOptions(
     return {
       key: ['sharing-labels', queryParams, { infinite: true }],
       initialPageParam: new PageRequest(0, 50),
+    maxPages: 10,
       query: ({ pageParam }) =>
         komgaGetSharingLabels({
           query: { ...queryParams, ...pageParam },

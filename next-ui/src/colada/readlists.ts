@@ -71,6 +71,7 @@ export const readListsListQueryInfinite = defineInfiniteQueryOptions(
       infinite: true,
     }),
     initialPageParam: new PageRequest(0, 50),
+    maxPages: 20,
     query: ({ pageParam }) =>
       komgaGetReadLists({
         query: {

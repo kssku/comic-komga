@@ -54,6 +54,7 @@ export const seriesListQueryInfinite = defineInfiniteQueryOptions(
   ({ search, sort }: { search: SeriesSearch; sort?: Sort[] }) => ({
     key: QUERY_KEYS_SERIES.bySearch({ search: search, sort: sort, infinite: true }),
     initialPageParam: new PageRequest(0, 50, sort),
+    maxPages: 20,
     query: ({ pageParam }) =>
       komgaGetSeries({
         body: search,
@@ -72,6 +73,7 @@ export const seriesUpdatedQueryInfinite = defineInfiniteQueryOptions(
   ({ libraryIds }: { libraryIds?: string[] }) => ({
     key: QUERY_KEYS_SERIES.updated({ libraryIds: libraryIds, infinite: true }),
     initialPageParam: new PageRequest(0, 50),
+    maxPages: 20,
     query: ({ pageParam }) =>
       komgaGetSeriesUpdated({
         query: {

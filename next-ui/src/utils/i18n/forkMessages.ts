@@ -299,4 +299,8 @@ export const forkMessages = {
     pageTitle: d('fork.job.page_title', '第 {n} 页 · {state}', 'Page cell tooltip'),
     pageOnly: d('fork.job.page_only', '第 {n} 页', 'Page list item'),
   },
+  ui: {
+    more: d('fork.ui.more', '更多', 'Toolbar overflow menu button'),
+    switchLibrary: d('fork.ui.switch_library', '切换书库', 'Top bar library switcher'),
+  },
 } as const

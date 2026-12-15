@@ -72,3 +72,9 @@
     gap: var(--k-toolbar-gap);
     flex-wrap: nowrap;
 }
+
+/* P4 可访问性：键盘焦点环 */
+:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: 2px;
+}

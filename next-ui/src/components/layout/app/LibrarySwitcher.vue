@@ -3,9 +3,9 @@
     <template #activator="{ props }">
       <v-icon-btn
         v-bind="props"
-        v-ktooltip:bottom="$formatMessage({ description: 'fork.library.switch', defaultMessage: 'Switch library', id: 'fork.library.switch' })"
+        v-ktooltip:bottom="$formatMessage(fork.ui.switchLibrary)"
         icon="i-mdi:bookshelf"
-        :aria-label="$formatMessage({ description: 'fork.library.switch', defaultMessage: 'Switch library', id: 'fork.library.switch' })"
+        :aria-label="$formatMessage(fork.ui.switchLibrary)"
       />
     </template>
     <v-list density="compact">
@@ -38,6 +38,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { useUserLibraries } from '@/composables/libraries'
 
 const { librariesRaw } = useUserLibraries()

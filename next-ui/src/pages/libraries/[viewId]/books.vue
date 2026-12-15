@@ -20,9 +20,9 @@
           <template #activator="{ props }">
             <v-icon-btn
               v-bind="props"
-              v-ktooltip:bottom="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              v-ktooltip:bottom="$formatMessage(fork.ui.more)"
               icon="i-mdi:dots-vertical"
-              :aria-label="$formatMessage({ description: 'fork.ui.more', defaultMessage: 'More', id: 'fork.ui.more' })"
+              :aria-label="$formatMessage(fork.ui.more)"
             />
           </template>
           <v-card
@@ -117,6 +117,7 @@
 
 <script lang="ts" setup>
 import PosterSizeSlider from '@/components/PosterSizeSlider.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import FilterButton from '@/components/filter/FilterButton.vue'
 import { useDisplay } from 'vuetify'
 import { useGetLibrariesByViewId } from '@/composables/libraries'

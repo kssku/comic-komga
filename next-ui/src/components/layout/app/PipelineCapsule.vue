@@ -3,6 +3,7 @@
     <template #activator="{ props }">
       <v-chip
         v-bind="props"
+        aria-label="流水线状态"
         size="small"
         variant="tonal"
         class="text-none"

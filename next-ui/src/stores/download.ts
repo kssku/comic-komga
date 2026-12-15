@@ -140,6 +140,23 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  /** 队列总览：一次请求拿 stats + 最近任务（轮询 tick 用这个，替代原来并发的 2 个请求） */
+  async function loadOverview() {
+    try {
+      const d = await apiJson<{ stats: QueueStats; jobs: Job[] }>(
+        `${DOWNLOAD_API}/queue/overview?limit=100`,
+      )
+      queueStats.value = d.stats
+      jobs.value = d.jobs
+      updateMetrics(jobs.value)
+      sampleSpeeds()
+      lastSuccessAt.value = Date.now()
+      stale.value = false
+    } catch {
+      if (lastSuccessAt.value) stale.value = true
+    }
+  }
+
   async function retry(job: Job) {
     await fetch(`${DOWNLOAD_API}/queue/${job.id}/retry`, { method: 'POST', credentials: 'same-origin' })
     await loadQueue()
@@ -216,7 +233,7 @@ export const useDownloadStore = defineStore('download', () => {
     if (!running) {
       running = true
       try {
-        const tasks: Promise<unknown>[] = [loadQueue(), loadStats()]
+        const tasks: Promise<unknown>[] = [loadOverview()]
         // upload-status / integrity-status 变化慢（上传器周期轮询、完整性巡检 4:20 一次），
         // 30s 刷一次就够，别跟队列的 5s 一起打 4 个接口
         if (Date.now() - lastSlowAt >= 30000) {
@@ -268,6 +285,7 @@ export const useDownloadStore = defineStore('download', () => {
     stale,
     lastSuccessAt,
     loadQueue,
+    loadOverview,
     retry,
     retryMany,
     setQueuePaused,

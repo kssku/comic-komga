@@ -295,6 +295,18 @@ class DownloadQueue(
   fun detail(id: String): Job? = load(id)
 
   /** 页级进度回写（执行器已按 1s 节流，这里直接写） */
+  private fun throttledProgress(id: String): (Int, Int, Int, String) -> Unit {
+    var lastEmit = 0L
+    return { d, f, total, st ->
+      if (id in cancelRequested) throw java.util.concurrent.CancellationException("已取消")
+      val now = System.currentTimeMillis()
+      if (now - lastEmit >= 400 || (total > 0 && d + f >= total)) {
+        lastEmit = now
+        progressUpdate(id, d, f, total, st)
+      }
+    }
+  }
+
   private fun progressUpdate(id: String, done: Int, failed: Int, total: Int, states: String) {
     if (id in cancelRequested) throw java.util.concurrent.CancellationException("已取消")
     runCatching {
@@ -416,8 +428,10 @@ class DownloadQueue(
       update(id, State.Running, startedAt = LocalDateTime.now(java.time.ZoneOffset.UTC))
       try {
       // 系列任务是「多章」，页级进度会串台；先只给单本任务上报
+      // 2026-12-15：逐页回调原来每页写一次库（每页还带整串 page_states，O(n) 增长）。
+      // 节流为最多 400ms 一次 + 末页强制写；取消检查保持在每次回调上。
       val onProgress: ((Int, Int, Int, String) -> Unit)? =
-        if (job.kind == "series") null else { d, f, total, st -> progressUpdate(id, d, f, total, st) }
+        if (job.kind == "series") null else throttledProgress(id)
       if (job.kind == "series") {
         // 系列任务：done_pages 记「已完成章节数」，pages 记章节总数
         var lastEmit = 0L

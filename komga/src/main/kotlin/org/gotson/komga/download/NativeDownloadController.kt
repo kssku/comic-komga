@@ -157,6 +157,16 @@ class NativeDownloadController(
   @GetMapping("/queue/stats")
   fun queueStats(): Map<String, Any?> = queue.stats()
 
+  /** 队列总览：统计 + 最近任务合并一次返回（前端 5s 轮询从 2 个请求降为 1 个） */
+  @GetMapping("/queue/overview")
+  fun queueOverview(
+    @RequestParam(defaultValue = "100") limit: Int,
+  ): Map<String, Any?> =
+    mapOf(
+      "stats" to queue.stats(),
+      "jobs" to queue.list(limit.coerceIn(1, 100)),
+    )
+
   /** 分页列表：state 可选，运行中优先 */
   @GetMapping("/queue/page")
   fun queuePage(

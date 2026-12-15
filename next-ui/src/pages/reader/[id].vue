@@ -110,6 +110,14 @@
     <div v-if="!barVisible" class="rhotspot" @click="barVisible = true" />
 
     <div v-if="notice" class="rnotice" role="status">{{ notice }}</div>
+    <button
+      v-if="remotePage && remotePage !== currentPage"
+      type="button"
+      class="rnotice rnotice--btn"
+      @click="jumpToRemote"
+    >
+      另一窗口读到第 {{ remotePage }} 页 · 点此跳转
+    </button>
 
     <div v-if="error" class="rcenter">
       <div class="rmsg">
@@ -670,6 +678,7 @@ function onTouchEnd(e: TouchEvent) {
 
 // ─── 进度保存 ──────────────────────────────────────────────────────────────
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let retryTimer: ReturnType<typeof setTimeout> | undefined
 let dirty = false
 
 function scheduleSave() {
@@ -690,8 +699,12 @@ async function saveProgress() {
       body: JSON.stringify(body),
       keepalive: true,
     })
+    broadcastProgress(page)
   } catch {
-    /* 进度保存失败不打扰阅读 */
+    // 断网/服务端异常：保留 dirty，5s 后重试（联网时也会立刻再试）
+    dirty = true
+    clearTimeout(retryTimer)
+    retryTimer = setTimeout(() => void saveProgress(), 5000)
   }
 }
 
@@ -705,6 +718,8 @@ function onKeydown(e: KeyboardEvent) {
     else exitReader()
     return
   }
+  // 设置 / 缩略图面板打开时，只保留 Esc，其余按键交给面板自身
+  if (settingsOpen.value || thumbOpen.value) return
   switch (e.key) {
     case 'ArrowRight':
     case 'PageDown':
@@ -748,6 +763,42 @@ function onKeydown(e: KeyboardEvent) {
       void toggleFullscreen()
       break
   }
+}
+
+// ─── 多标签页进度同步（同一浏览器内提示，不互相覆盖）──────────────────────────
+let channel: BroadcastChannel | null = null
+let remoteTimer: ReturnType<typeof setTimeout> | undefined
+const remotePage = ref<number | null>(null)
+
+function broadcastProgress(page: number) {
+  try {
+    channel?.postMessage({ type: 'progress', bookId: bookId.value, page })
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function setupChannel() {
+  if (typeof BroadcastChannel === 'undefined') return
+  channel = new BroadcastChannel('komga-reader')
+  channel.onmessage = (ev) => {
+    const msg = ev.data as { type?: string; bookId?: string; page?: number }
+    if (msg?.type !== 'progress' || msg.bookId !== bookId.value) return
+    const p = Number(msg.page)
+    if (!Number.isFinite(p) || p < 1 || p === currentPage.value) return
+    remotePage.value = p
+    clearTimeout(remoteTimer)
+    remoteTimer = setTimeout(() => (remotePage.value = null), 10000)
+  }
+}
+
+function jumpToRemote() {
+  if (remotePage.value != null) goTo(remotePage.value)
+  remotePage.value = null
+}
+
+function onOnline() {
+  if (dirty) void saveProgress()
 }
 
 function onFullscreenChange() {
@@ -828,7 +879,9 @@ function flushOnPageHide() {
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pagehide', flushOnPageHide)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', flushOnHide)
+  setupChannel()
   document.addEventListener('fullscreenchange', onFullscreenChange)
   void load()
   void loadSiblings()
@@ -841,7 +894,11 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pagehide', flushOnPageHide)
+  window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', flushOnHide)
+  clearTimeout(retryTimer)
+  clearTimeout(remoteTimer)
+  channel?.close()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
 })
 </script>
@@ -940,6 +997,15 @@ onBeforeUnmount(() => {
 .rmsg { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; color: var(--rb-fg); }
 .rmsg-sub { max-width: 420px; font-size: 12px; color: var(--rb-dim); line-height: 1.6; }
 .rmsg-actions { display: flex; gap: 8px; margin-top: 6px; }
+.rnotice--btn {
+  cursor: pointer;
+  border: 1px solid rgba(120, 186, 236, 0.5);
+  color: #cfe7ff;
+  font-family: inherit;
+}
+.rnotice--btn:hover {
+  background: rgba(30, 40, 55, 0.95);
+}
 .rnotice {
   position: absolute;
   left: 50%;

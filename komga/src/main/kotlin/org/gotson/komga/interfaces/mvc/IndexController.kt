@@ -44,6 +44,13 @@ class IndexController(
     return "index-next"
   }
 
+  // 2026-12-15：next-ui 阅读器与流水线页的深链回退（即使 nextUiAsDefault=false 也保证落在 next-ui）
+  @GetMapping(value = ["/reader", "/reader/**", "/pipeline", "/pipeline/**"])
+  fun indexNextUiDeepLinks(model: Model): String {
+    model.addAttribute("baseUrl", baseUrl)
+    return "index-next"
+  }
+
   @GetMapping(value = ["/next", "/next/**"])
   fun indexNext(model: Model): String {
     model.addAttribute("baseUrl", baseUrl)

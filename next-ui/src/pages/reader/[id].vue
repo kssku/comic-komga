@@ -136,7 +136,7 @@
           </div>
         </div>
       </div>
-      <div v-else class="rsingle" @wheel="onWheel" @touchstart="onTouchStart" @touchend="onTouchEnd" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
+      <div v-else class="rsingle" :class="{ 'rsingle--zoomed': zoom > 1 }" @wheel="onWheel" @touchstart="onTouchStart" @touchend="onTouchEnd" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
         <div class="rpages" :class="{ 'rpages--rtl': settings.mode === 'double' && settings.rtl }" :style="imgStyle">
           <template v-for="n in visiblePages" :key="n">
             <img v-if="!imgError[n]" :src="pageUrl(n)" class="rimg" :class="`rimg--${settings.fit}`" decoding="async" alt="" draggable="false" @error="imgError[n] = true" />
@@ -330,9 +330,15 @@ async function load() {
         /* 页面列表也拿不到 → 走空页提示 */
       }
       if (d.media?.status === 'UNKNOWN') {
-        void apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/analyze`, { method: 'POST' }).catch(
-          () => {},
-        )
+        // 同一本书每个会话只触发一次 analyze，避免并发分析同一个 Media 触发 jOOQ
+        // "Found ProxyExtension while trying to update Media" 的 ERROR 噪声
+        const guardKey = `komga.reader.analyzed.${bookId.value}`
+        if (!sessionStorage.getItem(guardKey)) {
+          sessionStorage.setItem(guardKey, '1')
+          void apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/analyze`, {
+            method: 'POST',
+          }).catch(() => {})
+        }
       }
     }
     book.value = d
@@ -388,9 +394,7 @@ function setupObserver() {
           best = n
         }
       }
-      if (max > 0 && best !== currentPage.value && Math.abs(best - currentPage.value) <= 1) {
-        currentPage.value = best
-      }
+      if (max > 0 && best !== currentPage.value) currentPage.value = best
     },
     { root: scrollEl.value, threshold: [0, 0.25, 0.5, 0.75, 1] },
   )
@@ -654,6 +658,7 @@ async function saveProgress() {
     await apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/read-progress`, {
       method: 'PATCH',
       body: JSON.stringify(body),
+      keepalive: true,
     })
   } catch {
     /* 进度保存失败不打扰阅读 */
@@ -673,15 +678,19 @@ function onKeydown(e: KeyboardEvent) {
   switch (e.key) {
     case 'ArrowRight':
     case 'PageDown':
-    case ' ':
       e.preventDefault()
-      if (e.key === ' ' && settings.value.rtl && settings.value.mode !== 'scroll') goPrev()
+      if (settings.value.rtl && settings.value.mode !== 'scroll') goPrev()
       else goNext()
       break
     case 'ArrowLeft':
     case 'PageUp':
       e.preventDefault()
-      goPrev()
+      if (settings.value.rtl && settings.value.mode !== 'scroll') goNext()
+      else goPrev()
+      break
+    case ' ':
+      e.preventDefault()
+      goNext()
       break
     case 'Home':
       e.preventDefault()
@@ -757,8 +766,17 @@ watch(bookId, async () => {
   await loadSiblings()
 })
 
+function flushOnHide() {
+  if (document.visibilityState === 'hidden') void saveProgress()
+}
+function flushOnPageHide() {
+  void saveProgress()
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('pagehide', flushOnPageHide)
+  document.addEventListener('visibilitychange', flushOnHide)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   void load()
   void loadSiblings()
@@ -769,6 +787,8 @@ onBeforeUnmount(() => {
   void saveProgress()
   observer?.disconnect()
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('pagehide', flushOnPageHide)
+  document.removeEventListener('visibilitychange', flushOnHide)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
 })
 </script>
@@ -856,6 +876,7 @@ onBeforeUnmount(() => {
 .rimg--height { max-height: 100vh; max-width: 100vw; width: auto; height: auto; }
 .rimg--original { width: auto; height: auto; }
 .rsingle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: pan-x pan-y; }
+.rsingle--zoomed .rzone { pointer-events: none; }
 .rpages { display: flex; align-items: center; justify-content: center; transform-origin: center center; transition: transform 0.08s linear; cursor: grab; }
 .rpages--rtl { flex-direction: row-reverse; }
 .rzone { position: absolute; top: 0; bottom: 0; z-index: 2; }

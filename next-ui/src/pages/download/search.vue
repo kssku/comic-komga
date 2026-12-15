@@ -113,83 +113,14 @@
 
     <v-row v-else dense>
       <v-col v-for="doc in visibleDocs" :key="doc.id" cols="6" sm="4" md="3" lg="2">
-        <v-card
-          variant="outlined"
-          class="h-100 d-flex flex-column doc-card"
-          :class="{ 'doc-card--picked': batchMode && isPicked(doc) }"
-          @click="batchMode && togglePick(doc)"
-        >
-          <div class="cover-wrap">
-            <img
-              v-if="!broken[doc.id]"
-              :src="coverUrl(doc)"
-              class="cover"
-              loading="lazy"
-              decoding="async"
-              alt=""
-              @error="broken[doc.id] = true"
-            />
-            <div v-else class="cover cover--empty">
-              <v-icon icon="i-mdi:image-off" size="28" />
-            </div>
-            <v-checkbox-btn
-              v-if="batchMode"
-              :model-value="isPicked(doc)"
-              class="pick-box"
-              color="primary"
-              hide-details
-              density="compact"
-              @click.stop="togglePick(doc)"
-            />
-            <v-chip
-              v-if="doc.downloaded || doc.queued"
-              size="x-small"
-              :color="doc.downloaded ? 'success' : 'info'"
-              variant="flat"
-              class="state-badge"
-            >
-              {{
-                doc.downloaded
-                  ? $formatMessage(fork.download.downloaded)
-                  : $formatMessage(fork.download.enqueued)
-              }}
-            </v-chip>
-          </div>
-          <v-card-text class="pa-2 flex-grow-0">
-            <div class="doc-name text-body-2">{{ doc.name }}</div>
-            <div class="text-caption text-medium-emphasis text-truncate">
-              <v-chip
-                size="x-small"
-                :color="doc.chinese ? 'primary' : undefined"
-                :variant="doc.chinese ? 'flat' : 'tonal'"
-                class="mr-1"
-              >
-                {{ doc.chinese ? $formatMessage(fork.download.chinese) : $formatMessage(fork.download.raw) }}
-              </v-chip>
-              {{ doc.category }}<span v-if="doc.pages"> · {{ doc.pages }}</span>
-            </div>
-          </v-card-text>
-          <v-card-actions v-if="!batchMode" class="pa-2 pt-0">
-            <v-btn
-              block
-              size="small"
-              :color="doc.queued || doc.downloaded ? undefined : 'primary'"
-              :variant="doc.queued || doc.downloaded ? 'tonal' : 'flat'"
-              :disabled="doc.queued || doc.downloaded"
-              @click="enqueue(doc)"
-            >
-              {{
-                doc.downloaded
-                  ? $formatMessage(fork.download.downloaded)
-                  : doc.queued
-                    ? $formatMessage(fork.download.enqueued)
-                    : doc.isSeries
-                      ? $formatMessage(fork.download.downloadSeries)
-                      : $formatMessage(fork.download.download)
-              }}
-            </v-btn>
-          </v-card-actions>
-        </v-card>
+<SearchResultCard
+          :doc="doc"
+          :cover="coverUrl(doc)"
+          :batch-mode="batchMode"
+          :picked="isPicked(doc)"
+          @toggle="togglePick"
+          @enqueue="enqueue"
+        />
       </v-col>
     </v-row>
 
@@ -206,10 +137,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useIntl } from 'vue-intl'
 import { apiJson, DOWNLOAD_API, type Doc } from '@/composables/download'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import SearchResultCard from '@/components/download/SearchResultCard.vue'
 
 const intl = useIntl()
 
@@ -223,7 +155,6 @@ const searching = ref(false)
 const searched = ref(false)
 const chineseOnly = ref(true)
 const resultInfo = ref('')
-const broken = reactive<Record<string, boolean>>({})
 
 // 批量选择
 const hideDownloaded = ref(true)
@@ -456,52 +387,6 @@ onBeforeUnmount(() => observer?.disconnect())
   gap: 4px;
   min-height: 40px;
   margin-bottom: 4px;
-}
-.doc-card {
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-.doc-card--picked {
-  border-color: rgb(var(--v-theme-primary));
-  box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
-}
-.cover-wrap {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  background: rgb(var(--v-theme-surface-variant));
-  overflow: hidden;
-}
-.cover {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.cover--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.5;
-}
-.pick-box {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  background: rgba(var(--v-theme-surface), 0.85);
-  border-radius: 50%;
-}
-.state-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-}
-.doc-name {
-  height: 2.7em;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 .sentinel {
   min-height: 48px;

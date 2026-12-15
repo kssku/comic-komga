@@ -109,11 +109,16 @@
 
     <div v-if="!barVisible" class="rhotspot" @click="barVisible = true" />
 
+    <div v-if="notice" class="rnotice" role="status">{{ notice }}</div>
+
     <div v-if="error" class="rcenter">
       <div class="rmsg">
         <v-icon icon="i-mdi:alert-circle-outline" size="28" />
         <div>{{ error }}</div>
-        <button type="button" class="rbtn-ghost" @click="load">重试</button>
+        <div class="rmsg-actions">
+          <button type="button" class="rbtn-ghost" @click="load">重试</button>
+          <button type="button" class="rbtn-ghost" @click="goBookDetail">返回书籍详情</button>
+        </div>
       </div>
     </div>
     <div v-else-if="loading && !book" class="rcenter">
@@ -122,7 +127,18 @@
     <div v-else-if="pageCount === 0" class="rcenter">
       <div class="rmsg">
         <v-icon icon="i-mdi:book-open-page-variant-outline" size="28" />
-        <div>这本书没有可阅读的页面（媒体状态：{{ book?.media?.status || '未知' }}）</div>
+        <div>这本书没有可阅读的页面</div>
+        <div class="rmsg-sub">媒体状态：{{ book?.media?.status || '未知' }} · 类型：{{ book?.media?.mediaType || '未知' }}</div>
+        <div v-if="book?.media?.status === 'ERROR'" class="rmsg-sub">
+          文件可能损坏或分析失败：可到书籍详情页重新分析，或查看服务器日志
+        </div>
+        <div v-else-if="book?.media?.status === 'UNKNOWN'" class="rmsg-sub">
+          这本书还没分析出页面列表，且页面接口没有返回内容
+        </div>
+        <div class="rmsg-actions">
+          <button type="button" class="rbtn-ghost" @click="load">重试</button>
+          <button type="button" class="rbtn-ghost" @click="goBookDetail">返回书籍详情</button>
+        </div>
       </div>
     </div>
 
@@ -190,6 +206,7 @@ const route = useRoute()
 const router = useRouter()
 const bookId = computed(() => String(route.params.id ?? ''))
 const incognito = computed(() => String(route.query.incognito ?? '') === 'true')
+const readListId = computed(() => String(route.query.readListId ?? '') || null)
 
 const book = ref<BookInfo | null>(null)
 const loading = ref(false)
@@ -337,7 +354,12 @@ async function load() {
           sessionStorage.setItem(guardKey, '1')
           void apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/analyze`, {
             method: 'POST',
-          }).catch(() => {})
+          }).catch((err) => {
+            const m = String((err as Error)?.message ?? err)
+            if (m.includes('403') || m.includes('401')) {
+              setNotice('未能自动分析此书（权限不足），按现有页数阅读')
+            }
+          })
         }
       }
     }
@@ -361,13 +383,21 @@ async function load() {
 }
 
 async function loadSiblings() {
+  const bid = encodeURIComponent(bookId.value)
+  // 在阅读列表里打开时按阅读列表顺序翻本，否则按同系列顺序
+  const nextUrl = readListId.value
+    ? `/api/v1/readlists/${encodeURIComponent(readListId.value)}/books/${bid}/next`
+    : `/api/v1/books/${bid}/next`
+  const prevUrl = readListId.value
+    ? `/api/v1/readlists/${encodeURIComponent(readListId.value)}/books/${bid}/previous`
+    : `/api/v1/books/${bid}/previous`
   try {
-    nextBook.value = await apiJson<BookInfo>(`/api/v1/books/${encodeURIComponent(bookId.value)}/next`)
+    nextBook.value = await apiJson<BookInfo>(nextUrl)
   } catch {
     nextBook.value = null
   }
   try {
-    prevBook.value = await apiJson<BookInfo>(`/api/v1/books/${encodeURIComponent(bookId.value)}/previous`)
+    prevBook.value = await apiJson<BookInfo>(prevUrl)
   } catch {
     prevBook.value = null
   }
@@ -739,15 +769,37 @@ function exitReader() {
   else void router.push(`/book/${encodeURIComponent(bookId.value)}`)
 }
 
+function readerQuery(): string {
+  const p = new URLSearchParams()
+  if (incognito.value) p.set('incognito', 'true')
+  if (readListId.value) p.set('readListId', readListId.value)
+  const q = p.toString()
+  return q ? `?${q}` : ''
+}
+
 async function goNextBook() {
   if (!nextBook.value) return
   await saveProgress()
-  void router.replace(`/reader/${encodeURIComponent(nextBook.value.id)}${incognito.value ? '?incognito=true' : ''}`)
+  void router.replace(`/reader/${encodeURIComponent(nextBook.value.id)}${readerQuery()}`)
 }
 async function goPrevBook() {
   if (!prevBook.value) return
   await saveProgress()
-  void router.replace(`/reader/${encodeURIComponent(prevBook.value.id)}${incognito.value ? '?incognito=true' : ''}`)
+  void router.replace(`/reader/${encodeURIComponent(prevBook.value.id)}${readerQuery()}`)
+}
+
+function goBookDetail() {
+  void saveProgress()
+  void router.push(`/book/${encodeURIComponent(bookId.value)}`)
+}
+
+// 轻提示（顶栏中间，自动消失）
+const notice = ref('')
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+function setNotice(text: string, ms = 4500) {
+  notice.value = text
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (notice.value = ''), ms)
 }
 
 // 同一路由切换书（跨本）时重新加载
@@ -784,6 +836,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearTimeout(saveTimer)
+  clearTimeout(noticeTimer)
   void saveProgress()
   observer?.disconnect()
   window.removeEventListener('keydown', onKeydown)
@@ -870,7 +923,7 @@ onBeforeUnmount(() => {
 .rprogress-bubble { position: absolute; bottom: 16px; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.85); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .rhotspot { position: absolute; top: 0; left: 0; right: 0; height: 36px; z-index: 4; }
 .rscroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.rpage { display: flex; justify-content: center; }
+.rpage { display: flex; justify-content: center; content-visibility: auto; contain-intrinsic-size: auto 1400px; }
 .rimg { display: block; max-width: none; }
 .rimg--width { width: 100%; height: auto; max-width: 100%; }
 .rimg--height { max-height: 100vh; max-width: 100vw; width: auto; height: auto; }
@@ -884,7 +937,24 @@ onBeforeUnmount(() => {
 .rzone--mid { left: 28%; right: 28%; }
 .rzone--right { right: 0; width: 28%; }
 .rcenter { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
-.rmsg { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; color: var(--rb-fg); }
+.rmsg { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; color: var(--rb-fg); }
+.rmsg-sub { max-width: 420px; font-size: 12px; color: var(--rb-dim); line-height: 1.6; }
+.rmsg-actions { display: flex; gap: 8px; margin-top: 6px; }
+.rnotice {
+  position: absolute;
+  left: 50%;
+  top: 68px;
+  transform: translateX(-50%);
+  z-index: 25;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.92);
+  border: 1px solid var(--rb-border);
+  color: var(--rb-fg);
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 .rbtn-ghost { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: inherit; padding: 6px 14px; border-radius: 999px; font-size: 12px; cursor: pointer; }
 .rbtn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
 .rbroken { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; color: rgba(255, 255, 255, 0.75); font-size: 12px; }

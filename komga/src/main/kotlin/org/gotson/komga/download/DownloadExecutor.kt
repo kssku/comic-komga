@@ -313,7 +313,7 @@ class DownloadExecutor(
     imgRoots: List<String>,
     tmp: Path,
     proxyOverride: String? = null,
-    descrambler: ((Path, String) -> Unit)? = null,
+    descrambler: ((Path, String) -> Path)? = null,
     sourceId: String = "",
     progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
     isCancelled: () -> Boolean = { false },
@@ -417,11 +417,12 @@ class DownloadExecutor(
                       .build()
                   val resp = clients.getValue(proxyPool[i % proxyPool.size]).send(req, HttpResponse.BodyHandlers.ofFile(target))
                   if (resp.statusCode() in 200..299) {
-                    descrambler?.let { it(target, url) }
+                    // 2026-12-15：webp 无编码器 → descramble 退回 PNG 时，这里拿到改好扩展名的新文件
+                    val outFile = descrambler?.invoke(target, url) ?: target
                     pageStates.set(i, 1)
                     emit()
                     Thread.sleep(300) // 站点限流敏感：成功也留间隔
-                    return@Callable target
+                    return@Callable outFile
                   }
                   if (resp.statusCode() == 403) {
                     throw IllegalStateException("图片 $i 返回 403（需要登录/不可下载）")
@@ -570,17 +571,18 @@ class DownloadExecutor(
     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
   }
 
-  /** jm 图片乱序还原器；其它源返回 null。 */
+  /** jm 图片乱序还原器；其它源返回 null。返回落在磁盘上的最终文件（webp 回退 PNG 时扩展名会变）。 */
   private fun jmDescrambler(
     source: DownloadSource,
     chapterId: String?,
-  ): ((Path, String) -> Unit)? {
+  ): ((Path, String) -> Path)? {
     if (source !is org.gotson.komga.download.jm.JmSource) return null
     val id = chapterId ?: return null
     val scrambleId = source.scrambleIdFor(id)
     if (scrambleId <= 0L) return null
     val cid = id.toLongOrNull() ?: return null
     return { file, url ->
+      var out = file
       runCatching {
         val ext = org.gotson.komga.download.jm.JmScramble.extensionOf(url)
         val stem = org.gotson.komga.download.jm.JmScramble.stemOf(url)
@@ -588,9 +590,19 @@ class DownloadExecutor(
         if (bn > 0) {
           val raw = Files.readAllBytes(file)
           val fixed = org.gotson.komga.download.jm.JmScramble.descramble(raw, bn, ext)
-          if (fixed !== raw) Files.write(file, fixed)
+          if (fixed !== raw) {
+            Files.write(file, fixed)
+            // 2026-12-15：webp 无编码器 → descramble 输出的是 PNG 字节，扩展名跟着改，避免 .webp 里装 PNG
+            val outFormat = org.gotson.komga.download.jm.JmScramble.resolveOutputFormat(ext)
+            if (outFormat != ext) {
+              val renamed = file.resolveSibling(file.fileName.toString().substringBeforeLast('.') + "." + outFormat)
+              Files.move(file, renamed, StandardCopyOption.REPLACE_EXISTING)
+              out = renamed
+            }
+          }
         }
       }.onFailure { logger.warn("jm 还原失败 {}: {}", url, it.message) }
+      out
     }
   }
 

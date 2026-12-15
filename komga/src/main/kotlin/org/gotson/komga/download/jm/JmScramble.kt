@@ -39,7 +39,17 @@ object JmScramble {
   }
 
   /**
-   * 还原一张图；格式不支持或解码失败时原样返回（宁可有图，不丢页）。
+   * 输出格式：原格式有编码器就用原格式，没有就退回 PNG（JDK 自带 png 编码器）。
+   * 调用方必须按返回值改文件扩展名（webp → png）。
+   */
+  fun resolveOutputFormat(extension: String): String {
+    val fmt = if (extension.equals("png", true)) "png" else extension.lowercase()
+    return if (ImageIO.getImageWritersByFormatName(fmt).hasNext()) fmt else "png"
+  }
+
+  /**
+   * 还原一张图；解码失败时原样返回（宁可有图，不丢页）。
+   * 编码格式可能被回退（webp → png），用 [resolveOutputFormat] 判定。
    */
   fun descramble(
     bytes: ByteArray,
@@ -77,7 +87,7 @@ object JmScramble {
     }
 
     val out = ByteArrayOutputStream()
-    val format = if (extension.equals("png", true)) "png" else extension.lowercase()
+    val format = resolveOutputFormat(extension)
     val writer = ImageIO.getImageWritersByFormatName(format).asSequence().firstOrNull()
     if (writer == null) {
       logger.warn("jm 乱序还原：没有 {} 编码器，保持原图", format)

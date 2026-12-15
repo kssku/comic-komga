@@ -20,11 +20,17 @@ class JmSource(
   override val id: String = "jm"
   override val displayName: String = "禁漫（jm）"
 
-  /** 最近一次 `pages()` 从 `/comic_read` 拿到的 scramble_id（单线程队列，按章顺序安全）。 */
-  @Volatile
-  private var scrambleId: Long = 0L
+  /**
+   * 每章（id）从 `/comic_read` 拿到的 scramble_id。
+   * 2026-12-15：同源下载支持多任务并发，单个 @Volatile 字段会被别的 jm 任务覆盖
+   * → 乱序还原用错 id 出废图；改成按 id 存，各自取自己的。
+   */
+  private val scrambleIds = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-  fun lastScrambleId(): Long = scrambleId
+  /** 保留给旧调用方（并发场景请用 scrambleIdFor） */
+  fun lastScrambleId(): Long = scrambleIds.values.maxOrNull() ?: 0L
+
+  fun scrambleIdFor(id: String): Long = scrambleIds[id] ?: 0L
 
   override fun search(
     keyword: String,
@@ -118,8 +124,10 @@ class JmSource(
     comicId: String,
     chapterId: String?,
   ): List<String> {
-    val data = client.get("/comic_read", mapOf("id" to (chapterId ?: comicId)))
-    scrambleId = data.path("scramble_id").asText("0").toLongOrNull() ?: 0L
+    val id = chapterId ?: comicId
+    val data = client.get("/comic_read", mapOf("id" to id))
+    if (scrambleIds.size > 1000) scrambleIds.clear()
+    scrambleIds[id] = data.path("scramble_id").asText("0").toLongOrNull() ?: 0L
     return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }
   }
 

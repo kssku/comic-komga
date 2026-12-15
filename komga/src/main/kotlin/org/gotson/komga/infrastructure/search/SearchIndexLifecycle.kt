@@ -37,7 +37,16 @@ class SearchIndexLifecycle(
     luceneHelper.setIndexVersion(INDEX_VERSION)
   }
 
+  // 2026-12-15：多库/多任务会并发触发 RebuildIndex（每次 ScanLibrary 结束都会发一个）。
+  // 两个重建同时写 Lucene 既重复又可能互相破坏；一次只跑一个，后来的直接跳过（在跑的会覆盖全部实体）。
+  private val rebuildLock = java.util.concurrent.locks.ReentrantLock()
+
   fun rebuildIndex(entities: Set<LuceneEntity>? = null) {
+    if (!rebuildLock.tryLock()) {
+      logger.info { "Rebuild index already in progress, skip: ${entities?.map { it.type } ?: "all"}" }
+      return
+    }
+    try {
     val targetEntities = entities ?: LuceneEntity.entries.toSet()
 
     logger.info { "Rebuild index for: ${targetEntities.map { it.type }}" }
@@ -52,6 +61,9 @@ class SearchIndexLifecycle(
     }
 
     luceneHelper.setIndexVersion(INDEX_VERSION)
+    } finally {
+      rebuildLock.unlock()
+    }
   }
 
   private fun <T> rebuildIndex(

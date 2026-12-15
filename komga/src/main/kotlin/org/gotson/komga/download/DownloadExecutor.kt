@@ -99,6 +99,7 @@ class DownloadExecutor(
     chapterId: String?,
     imgRoots: List<String> = emptyList(),
     progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    isCancelled: () -> Boolean = { false },
   ): Result {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
     // CUSTOM FORK: 已下载过的书直接跳过，避免重复占用带宽与重复登记。
@@ -113,7 +114,7 @@ class DownloadExecutor(
     try {
       val descrambler = jmDescrambler(source, chapterId ?: comicId)
       val proxy = if (sourceId == "jm") jmImageProxy else null
-      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress)
+      val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress, isCancelled)
       val bucket = bucketOfComic(source, comicId)
       val cbz = packOneshot(sourceId, comicId, files, bucket)
       writeCoverMirror(cbz, files)
@@ -149,6 +150,7 @@ class DownloadExecutor(
     progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
     // CUSTOM FORK 2026-12-13：系列任务按「第几章」上报，队列才能显示进度
     onChapter: ((done: Int, total: Int) -> Unit)? = null,
+    isCancelled: () -> Boolean = { false },
   ): SeriesResult {
     val source = sources.byId(sourceId) ?: throw IllegalArgumentException("未知源站：$sourceId")
     val chapters = source.chapters(seriesId)
@@ -166,6 +168,7 @@ class DownloadExecutor(
     val failures = mutableListOf<String>()
 
     chapters.forEachIndexed { idx, ch ->
+      if (isCancelled()) throw java.util.concurrent.CancellationException("已取消")
       if (comicMetaWriter.exists(sourceId, seriesId, ch.id)) {
         logger.info("章节已存在，跳过 {}/{} {}", idx + 1, chapters.size, ch.id)
         runCatching { onChapter?.invoke(idx + 1, chapters.size) }
@@ -181,7 +184,7 @@ class DownloadExecutor(
           try {
             val descrambler = jmDescrambler(source, ch.id)
             val proxy = if (sourceId == "jm") jmImageProxy else null
-            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress)
+            val files = downloadPages(pages, imgRoots, tmp, proxy, descrambler, sourceId, progress, isCancelled)
             val target = dir.resolve("${idx + 1}.cbz")
             zipInto(files, target)
             writeCoverMirror(target, files)
@@ -209,6 +212,8 @@ class DownloadExecutor(
           }
         }
 
+      // downloadPages 的取消异常会被 runCatching 吞成 Failure，这里显式重抛
+      if (isCancelled()) throw java.util.concurrent.CancellationException("已取消")
       runCatching { onChapter?.invoke(idx + 1, chapters.size) }
       if (result.isFailure) {
         val msg = "第 ${idx + 1} 章失败：${result.exceptionOrNull()?.message}"
@@ -311,6 +316,7 @@ class DownloadExecutor(
     descrambler: ((Path, String) -> Unit)? = null,
     sourceId: String = "",
     progress: ((done: Int, failed: Int, total: Int, states: String) -> Unit)? = null,
+    isCancelled: () -> Boolean = { false },
   ): List<Path> {
     val proxy = proxyOverride ?: proxyUrl
     // wnacg / pica 走本机取图服务时，helper 请求必须**直连**（经代理会 502/超时）
@@ -378,6 +384,7 @@ class DownloadExecutor(
               val target = tmp.resolve("%04d.%s".format(i + 1, ext))
               var lastError: Exception? = null
               for (attempt in 0 until 8) {
+                if (isCancelled()) throw java.util.concurrent.CancellationException("已取消")
                 // CDN 会 TLS 重置 / 429：根域与子域一起轮换（单换子域不够）
                 // wnacg 的图链来自网页版，host 与 verify 签名绑定，**不能换域名**。
                 val candidate =
@@ -435,14 +442,29 @@ class DownloadExecutor(
           )
         }
       return try {
-        futures.map {
-          try {
-            it.get(timeoutSeconds + 30, TimeUnit.SECONDS)
-          } catch (e: java.util.concurrent.ExecutionException) {
-            val cause = e.cause
-            if (cause is java.util.concurrent.CancellationException) throw cause
-            throw (cause as? Exception ?: e)
+        // 等待页面时每 200ms 检查一次取消，避免取消后还要等满挂起页面的超时
+        futures.map { f ->
+          val deadline = System.currentTimeMillis() + (timeoutSeconds + 30) * 1000
+          var result: Path? = null
+          while (result == null) {
+            if (isCancelled()) {
+              f.cancel(true)
+              throw java.util.concurrent.CancellationException("已取消")
+            }
+            try {
+              result = f.get(200, TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+              if (System.currentTimeMillis() > deadline) {
+                f.cancel(true)
+                throw java.util.concurrent.TimeoutException("等待页面下载超时")
+              }
+            } catch (e: java.util.concurrent.ExecutionException) {
+              val cause = e.cause
+              if (cause is java.util.concurrent.CancellationException) throw cause
+              throw (cause as? Exception ?: e)
+            }
           }
+          result!!
         }
       } finally {
         runCatching { emit(force = true) }
@@ -554,9 +576,10 @@ class DownloadExecutor(
     chapterId: String?,
   ): ((Path, String) -> Unit)? {
     if (source !is org.gotson.komga.download.jm.JmSource) return null
-    val scrambleId = source.lastScrambleId()
+    val id = chapterId ?: return null
+    val scrambleId = source.scrambleIdFor(id)
     if (scrambleId <= 0L) return null
-    val cid = chapterId?.toLongOrNull() ?: return null
+    val cid = id.toLongOrNull() ?: return null
     return { file, url ->
       runCatching {
         val ext = org.gotson.komga.download.jm.JmScramble.extensionOf(url)

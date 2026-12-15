@@ -39,6 +39,11 @@ $SSH "set -e
 
 echo "[2/4] gradle bootJar（PG codegen）"
 cd "$ROOT"
+# 先把两个前端的 dist 拷进 resources/public（webuiCopyDist 是 Sync，必须在 nextui 拷贝之前）
+# 否则清理过 public 后 jar 里会缺 index-classic.html，经典阅读器 /classic/** 就 404
+if [ -d "$ROOT/next-ui/dist" ]; then
+  ./gradlew :komga:webuiCopyIndex :komga:nextuiCopyIndex --console=plain
+fi
 ./gradlew :komga:bootJar --console=plain \
   -PkomgaJooqUrl=jdbc:postgresql://$MX_HOST:$CODEGEN_PORT/komga_spike \
   -PkomgaJooqTasksUrl=jdbc:postgresql://$MX_HOST:$CODEGEN_PORT/komga_tasks \

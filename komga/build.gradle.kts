@@ -229,10 +229,31 @@ tasks {
   }
 
   // modifies index.html to inject ThymeLeaf th: tags
+  // 2026-12-15：经典 UI 阅读器入口（/classic/book/{id}/read）。
+  // 以前是手工放 public/ 的文件（gitignore + 清理 public 会丢，哈希也对不上新 dist → 阅读器 404）。
+  // 现在每次构建从 webui/dist/index.html 现生成并注入 /classic 前缀剥离脚本，哈希永远匹配。
+  register<Copy>("classicCopyIndex") {
+    description = "Generates index-classic.html from classic webui index.html (th: tags + /classic prefix strip)"
+    group = "web"
+    dependsOn("webuiCopyDist")
+    from("$webui/dist/index.html")
+    into("$projectDir/src/main/resources/public/")
+    filter { line ->
+      val withTh = line.replace("((?:src|content|href)=\")([\\w]*/.*?)(\")".toRegex()) {
+        it.groups[0]?.value + " th:" + it.groups[1]?.value + "@{" + it.groups[2]?.value?.prefixIfNot("/") + "}" + it.groups[3]?.value
+      }
+      withTh.replace(
+        "</body>",
+        "<script>if(location.pathname.indexOf(\"/classic/\")===0){history.replaceState(null,\"\",location.pathname.slice(8)+location.search+location.hash)}</script></body>",
+      )
+    }
+    rename("index.html", "index-classic.html")
+  }
+
   register<Copy>("nextuiCopyIndex") {
     description = "Copies the nextUI index.html into resources/public/index-next.html and injects Thymeleaf tags"
     group = "web"
-    dependsOn("nextuiCopyDist")
+    dependsOn("nextuiCopyDist", "classicCopyIndex")
     from("$nextui/dist/index.html")
     into("$projectDir/src/main/resources/public/")
     filter { line ->

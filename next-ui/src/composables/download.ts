@@ -35,6 +35,7 @@ export function useDownloadQueue(pollMs = 5000) {
     uploadStatus: refs.uploadStatus,
     queueStats: refs.queueStats,
     speeds: refs.speeds,
+    byteSpeeds: refs.byteSpeeds,
     retryByKind: store.retryByKind,
     integrityStatus: refs.integrityStatus,
     stats: refs.stats,

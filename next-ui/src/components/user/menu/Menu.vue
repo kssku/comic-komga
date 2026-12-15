@@ -33,6 +33,10 @@
 
       <v-divider class="my-2 mx-2" />
 
+      <UserMenuItemDensity />
+
+      <v-divider class="my-2 mx-2" />
+
       <UserMenuItemLocale />
 
       <v-divider class="my-2 mx-2" />

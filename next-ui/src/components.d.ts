@@ -249,6 +249,7 @@ declare module 'vue' {
     UserFormCreateEdit: typeof import('./components/user/form/CreateEdit.vue')['default']
     UserMenu: typeof import('./components/user/menu/Menu.vue')['default']
     UserMenuItemAccount: typeof import('./components/user/menu/item/Account.vue')['default']
+    UserMenuItemDensity: typeof import('./components/user/menu/item/Density.vue')['default']
     UserMenuItemLocale: typeof import('./components/user/menu/item/Locale.vue')['default']
     UserMenuItemLogout: typeof import('./components/user/menu/item/Logout.vue')['default']
     UserMenuItemNavigation: typeof import('./components/user/menu/item/Navigation.vue')['default']

@@ -34,6 +34,7 @@ class NativeDownloadController(
   private val uploadStatusFile: String,
   @param:Value("\${komga.download.integrity-status-file:/data/downloads/integrity_status.json}")
   private val integrityStatusFile: String,
+  private val mediaRepository: org.gotson.komga.domain.persistence.MediaRepository,
 ) {
   /**
    * CUSTOM FORK 2026-12-12：待上传看门狗状态（由 mx 上的 uploader.py 每 20s 写一次 JSON）。
@@ -154,6 +155,58 @@ class NativeDownloadController(
   fun resumeQueue(): Map<String, Any?> = mapOf("paused" to queue.setPaused(false))
 
   /** 队列统计：状态计数 + 失败按类型分组 */
+  /**
+   * 上传器上传完成后回传页清单（从本地 staging zip 读出来，不碰 CD2）：
+   * 直接把 media 置 READY + pages，免去「上传完再从云盘回源分析」那一步。
+   */
+  @PostMapping("/media/pages/{bookId}")
+  fun applyPages(
+    @PathVariable bookId: String,
+    @org.springframework.web.bind.annotation.RequestBody body: Map<String, Any?>,
+  ): Map<String, Any?> {
+    val raw = (body["pages"] as? List<*>) ?: emptyList<Any?>()
+    if (raw.isEmpty()) {
+      throw org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.BAD_REQUEST, "pages 为空",
+      )
+    }
+    val clean =
+      raw.mapNotNull { e ->
+        val m = e as? Map<*, *> ?: return@mapNotNull null
+        val fn = m["fileName"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val mt =
+          m["mediaType"]?.toString()?.takeIf { it.isNotBlank() } ?: when (fn.substringAfterLast('.', "").lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+          }
+        org.gotson.komga.domain.model.BookPage(
+          fileName = fn,
+          mediaType = mt,
+          fileSize = (m["fileSize"] as? Number)?.toLong(),
+        )
+      }
+    if (clean.isEmpty()) {
+      throw org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.BAD_REQUEST, "没有有效页",
+      )
+    }
+    val media =
+      mediaRepository.findByIdOrNull(bookId) ?: throw org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.NOT_FOUND, "media 不存在",
+      )
+    mediaRepository.update(
+      media.copy(
+        status = org.gotson.komga.domain.model.Media.Status.READY,
+        pageCount = clean.size,
+        pages = clean,
+        mediaType = media.mediaType ?: "application/vnd.comicbook+zip",
+      ),
+    )
+    return mapOf("bookId" to bookId, "pageCount" to clean.size)
+  }
+
   @GetMapping("/queue/stats")
   fun queueStats(): Map<String, Any?> = queue.stats()
 

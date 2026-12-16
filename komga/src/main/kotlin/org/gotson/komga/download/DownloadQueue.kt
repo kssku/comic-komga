@@ -167,36 +167,42 @@ class DownloadQueue(
       if (existing != null) return load(existing.value1())!!
     }
     val id = UUID.randomUUID().toString().replace("-", "").substring(0, 12)
-    try {
-      dsl
-        .insertInto(t)
-        .set(DSL.field("id", String::class.java), id)
-        .set(DSL.field("kind", String::class.java), kind)
-        .set(DSL.field("source_id", String::class.java), sourceId)
-        .set(DSL.field("target_id", String::class.java), targetId)
-        .set(DSL.field("chapter_id", String::class.java), chapterId)
-        .set(DSL.field("state", String::class.java), State.Queued.name)
-        .set(DSL.field("title", String::class.java), title?.take(500))
-        .execute()
-    } catch (e: org.jooq.exception.DataAccessException) {
-      // 2026-12-15：并发提交撞上 idx__download_job__active_unique（check-then-insert 竞态）→ 返回已存在任务
-      val existingId =
-        runCatching {
-          dsl
-            .select(DSL.field("id", String::class.java))
-            .from(t)
-            .where(
-              DSL.field("kind").eq(kind)
-                .and(DSL.field("source_id").eq(sourceId))
-                .and(DSL.field("target_id").eq(targetId))
-                .and(if (chapterId == null) DSL.field("chapter_id").isNull else DSL.field("chapter_id").eq(chapterId))
-                .and(DSL.field("state").`in`(State.Queued.name, State.Running.name)),
-            ).orderBy(DSL.field("created_at")).limit(1)
-            .fetchOne()
-            ?.value1()
-        }.getOrNull()
-      if (existingId != null) return load(existingId)!!
-      throw e
+    // 2026-12-16：并发提交撞唯一索引时：先找活跃任务返回；若冲突方瞬间已结束（Failed/Done）查不到活跃，
+    // 就重试插入（最多 3 次），避免 500
+    var attempt = 0
+    while (true) {
+      try {
+        dsl
+          .insertInto(t)
+          .set(DSL.field("id", String::class.java), id)
+          .set(DSL.field("kind", String::class.java), kind)
+          .set(DSL.field("source_id", String::class.java), sourceId)
+          .set(DSL.field("target_id", String::class.java), targetId)
+          .set(DSL.field("chapter_id", String::class.java), chapterId)
+          .set(DSL.field("state", String::class.java), State.Queued.name)
+          .set(DSL.field("title", String::class.java), title?.take(500))
+          .execute()
+        break
+      } catch (e: org.jooq.exception.DataAccessException) {
+        val existingId =
+          runCatching {
+            dsl
+              .select(DSL.field("id", String::class.java))
+              .from(t)
+              .where(
+                DSL.field("kind").eq(kind)
+                  .and(DSL.field("source_id").eq(sourceId))
+                  .and(DSL.field("target_id").eq(targetId))
+                  .and(if (chapterId == null) DSL.field("chapter_id").isNull else DSL.field("chapter_id").eq(chapterId))
+                  .and(DSL.field("state").`in`(State.Queued.name, State.Running.name)),
+              ).orderBy(DSL.field("created_at")).limit(1)
+              .fetchOne()
+              ?.value1()
+          }.getOrNull()
+        if (existingId != null) return load(existingId)!!
+        attempt++
+        if (attempt >= 3) throw e
+      }
     }
     pending.put(id)
     return load(id)!!

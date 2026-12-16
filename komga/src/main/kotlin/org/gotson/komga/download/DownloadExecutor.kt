@@ -600,7 +600,7 @@ class DownloadExecutor(
 
   // 2026-12-16：jm 长条图解码+还原很吃内存（800×16000 的 ARGB 一张就 ~50MB），
   // 12 页并发时把 768MB 堆打满 →「jm 还原失败: Java heap space」→ 花图。限制同时还原 2 张。
-  private val descrambleSem = java.util.concurrent.Semaphore(2)
+  private val descrambleSem = java.util.concurrent.Semaphore(6)
 
   /** jm 图片乱序还原器；其它源返回 null。返回落在磁盘上的最终文件（webp 回退 PNG 时扩展名会变）。 */
   private fun jmDescrambler(

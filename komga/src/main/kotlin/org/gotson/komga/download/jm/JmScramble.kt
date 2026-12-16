@@ -44,7 +44,10 @@ object JmScramble {
    */
   fun resolveOutputFormat(extension: String): String {
     val fmt = if (extension.equals("png", true)) "png" else extension.lowercase()
-    return if (ImageIO.getImageWritersByFormatName(fmt).hasNext()) fmt else "png"
+    if (ImageIO.getImageWritersByFormatName(fmt).hasNext()) return fmt
+    // 2026-12-16：webp 无编码器时退回 JPEG 而不是 PNG——PNG 无损编长条图极慢且体积大几十倍；
+    // 漫画页不需要透明通道，JPEG 编码更快、产物小得多（下载/上传都快）。
+    return if (ImageIO.getImageWritersByFormatName("jpg").hasNext()) "jpg" else "png"
   }
 
   /**
@@ -68,7 +71,13 @@ object JmScramble {
     val bh = h / blockNum
     if (w <= 0 || bh <= 0) return bytes
 
-    val dst = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+    val format = resolveOutputFormat(extension)
+    val dst =
+      BufferedImage(
+        w,
+        h,
+        if (format == "jpg" || format == "jpeg") BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_INT_ARGB,
+      )
     val g = dst.createGraphics()
     try {
       for (i in 0 until blockNum) {
@@ -87,7 +96,6 @@ object JmScramble {
     }
 
     val out = ByteArrayOutputStream()
-    val format = resolveOutputFormat(extension)
     val writer = ImageIO.getImageWritersByFormatName(format).asSequence().firstOrNull()
     if (writer == null) {
       logger.warn("jm 乱序还原：没有 {} 编码器，保持原图", format)
@@ -95,7 +103,18 @@ object JmScramble {
     }
     val ios = ImageIO.createImageOutputStream(out)
     writer.output = ios
-    runCatching { writer.write(dst) }.onFailure {
+    runCatching {
+      if (format == "jpg" || format == "jpeg") {
+        val param = writer.defaultWriteParam
+        if (param.canWriteCompressed()) {
+          param.compressionMode = javax.imageio.ImageWriteParam.MODE_EXPLICIT
+          param.compressionQuality = 0.9f
+        }
+        writer.write(null, javax.imageio.IIOImage(dst, null, null), param)
+      } else {
+        writer.write(dst)
+      }
+    }.onFailure {
       logger.warn("jm 乱序还原：编码失败 {}", it.message)
       return bytes
     }

@@ -25,9 +25,9 @@ import java.util.zip.ZipOutputStream
 /**
  * 下载执行器：取图 → 临时目录 → CBZ → 落盘 → 自动登记（M2）。
  *
- * 布局对齐现有归档：
- *  - 单行本 `{site}/oneshots/{bucket}/{comicId}.cbz`
- *  - 系列本 `{site}/series/{bucket}/{seriesId}/{order}.cbz`
+ * 统一布局（2026-12-17 起所有源、所有任务都只有这一种）：
+ *  - `{site}/series/{bucket}/{workId}/{order}.cbz`（单本 = 1 本的第 1 章，`1.cbz`）
+ *  - 不再产生 `{site}/oneshots/...`；老 oneshots 由后台迁移任务逐步转到 series
  * bucket = 按 comicId 每 5 万一段（如 400001-450000）。
  *
  * 网络：wnacg 的图片 CDN 需要代理（`komga.download.proxy`）；CDN 对并发敏感，
@@ -156,7 +156,7 @@ class DownloadExecutor(
           seq = 1,
           relPath = relPathOf(cbz),
           bytes = Files.size(cbz),
-          layout = "oneshots",
+          layout = "series",
           bucket = bucket,
           workTitle = oneshotTitle,
           volumeTitle = oneshotTitle,
@@ -579,9 +579,10 @@ class DownloadExecutor(
     files: List<Path>,
     bucket: String,
   ): Path {
-    val dir = Path.of(outputRoot, sourceId, "oneshots", bucket)
+    // 2026-12-17：统一格式——单本作品也落 series/<桶>/<本子id>/1.cbz，不再写 oneshots/。
+    val dir = Path.of(outputRoot, sourceId, "series", bucket, comicId)
     Files.createDirectories(dir)
-    val target = dir.resolve("$comicId.cbz")
+    val target = dir.resolve("1.cbz")
     zipInto(files, target)
     return target
   }

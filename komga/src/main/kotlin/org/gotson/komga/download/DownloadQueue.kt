@@ -535,6 +535,10 @@ class DownloadQueue(
           finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
         )
       }
+      } catch (e: org.gotson.komga.download.SkipDownloadException) {
+        // 2026-12-16：源站缺号/下架 → 不算失败，直接移除任务记录
+        logger.info("下载任务跳过（不存在/已下架） {}: {}", id, e.message)
+        runCatching { dsl.deleteFrom(t).where(DSL.field("id").eq(id)).execute() }
       } catch (e: java.util.concurrent.CancellationException) {
         logger.info("下载任务已取消 {}", id)
         update(

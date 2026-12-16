@@ -96,6 +96,11 @@ class JmSource(
 
   override fun chapters(seriesId: String): List<DownloadChapter> {
     val data = client.get("/album", mapOf("id" to seriesId))
+    // 2026-12-16：ID 序列有空号（下架/删除的作品），/album 返回空数组 []。
+    // 这不是下载失败，抛 SkipDownloadException 让队列静默跳过，别再刷「没有图片」Failed。
+    if (data.isArray && data.isEmpty()) {
+      throw org.gotson.komga.download.SkipDownloadException("作品不存在或已下架：$seriesId")
+    }
     val list = data.path("series")
     if (list.isEmpty) {
       // 单话专辑：series 为空，自己就是一话
@@ -126,6 +131,9 @@ class JmSource(
   ): List<String> {
     val id = chapterId ?: comicId
     val data = client.get("/comic_read", mapOf("id" to id))
+    if (data.isArray && data.isEmpty()) {
+      throw org.gotson.komga.download.SkipDownloadException("章节/作品不存在或已下架：$id")
+    }
     if (scrambleIds.size > 1000) scrambleIds.clear()
     scrambleIds[id] = data.path("scramble_id").asText("0").toLongOrNull() ?: 0L
     return data.path("images").mapNotNull { it.path("image").asText("").takeIf { u -> u.isNotBlank() } }

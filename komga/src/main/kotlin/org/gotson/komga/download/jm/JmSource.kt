@@ -101,6 +101,13 @@ class JmSource(
     if (data.isArray && data.isEmpty()) {
       throw org.gotson.komga.download.SkipDownloadException("作品不存在或已下架：$seriesId")
     }
+    // CUSTOM FORK 2026-12-16：补缺扫描会撞上多话本子的章节(photo) ID（如 1497619 → series_id=1225539）：
+    // /album 对章节 ID 也会回整本的 series 列表，之前误当成本子 ID → 每个章节任务都重复下 62 话整本！
+    // series_id 非 0 且不等于入参 → 这是章节 ID，直接跳过，整本由本子 ID 下载。
+    val canonical = data.path("series_id").asText("").trim()
+    if (canonical.isNotBlank() && canonical != "0" && canonical != seriesId) {
+      throw org.gotson.komga.download.SkipDownloadException("章节 ID（属本子 $canonical），跳过由本子统一下载")
+    }
     val list = data.path("series")
     if (list.isEmpty) {
       // 单话专辑：series 为空，自己就是一话

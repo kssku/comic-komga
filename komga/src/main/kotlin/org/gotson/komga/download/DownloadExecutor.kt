@@ -61,6 +61,10 @@ class DownloadExecutor(
   // jm 图片 CDN 按区域下发，非 CN 出口拿不到图；默认直连
   @param:Value("\${komga.download.jm.image-proxy:}")
   private val jmImageProxy: String = "",
+  // CUSTOM FORK 2026-12-16：jm 官方站图床（国内直连实测 200），根域列表逗号分隔；
+  // 连同 cdn-msp / cdn-msp2 / cdn-msp3 三个子域一起轮换，不再依赖 7920 代理。
+  @param:Value("\${komga.download.jm.image-roots:jmcomic-zzz.one,jmcomic-zzz.org,comic18j-kiki.com}")
+  private val jmImageRootsRaw: String = "jmcomic-zzz.one,jmcomic-zzz.org,comic18j-kiki.com",
   @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
   private val defaultImgRootsRaw: String = "qy0.ru",
   @param:Value("\${komga.download.concurrency:2}")
@@ -72,6 +76,15 @@ class DownloadExecutor(
   private val coverTimeoutSeconds: Long = 6,
 ) {
   private val logger = LoggerFactory.getLogger(javaClass)
+
+  /** jm 官方图床入口列表：rout 0=zzz.one, 1=zzz.org, 2=kiki，每个根域 3 个子域，共 9 个 */
+  private val jmHosts: List<String> by lazy {
+    val roots =
+      jmImageRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        .ifEmpty { listOf("jmcomic-zzz.one", "jmcomic-zzz.org", "comic18j-kiki.com") }
+    val subs = listOf("cdn-msp", "cdn-msp2", "cdn-msp3")
+    roots.flatMap { r -> subs.map { "$it.$r" } }
+  }
 
   data class Result(
     val sourceId: String,
@@ -107,7 +120,7 @@ class DownloadExecutor(
       logger.info("已下载过，跳过 {} {}", sourceId, comicId)
       return Result(sourceId, comicId, null, 0, 0, null, "已存在，跳过")
     }
-    val pages = source.pages(comicId, chapterId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
+    val pages = source.pages(comicId, chapterId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i, sourceId) }
     if (pages.isEmpty()) throw IllegalStateException("没有取到图片列表")
 
     val tmp = Files.createTempDirectory("komga-dl-")
@@ -191,7 +204,7 @@ class DownloadExecutor(
         runCatching {
           // CUSTOM FORK 2026-12-14 FIX：接口契约是 pages(comicId, chapterId)，
           // 原来传成 (ch.id, seriesId)，pica 报 400 invalid id、wnacg/jm 也会取错章节。
-          val pages = source.pages(seriesId, ch.id).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i) }
+          val pages = source.pages(seriesId, ch.id).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i, sourceId) }
           if (pages.isEmpty()) throw IllegalStateException("章节 ${ch.id} 没有图片")
           val tmp = Files.createTempDirectory("komga-dl-")
           try {
@@ -520,9 +533,8 @@ class DownloadExecutor(
       val root = host.substringAfter('.', "")
       val newHost =
         if (sourceId == "jm") {
-          // 2026-12-16：jm 图床只认 cdn-msp*.<root>；原来的 img2~img5.<root> 不存在，
-          // 每次重试都 SSLHandshakeException 空转、拖慢章节
-          listOf("cdn-msp2", "cdn-msp", "cdn-msp3", "cdn-msp12")[attempt % 4] + "." + root
+          // 2026-12-16：官方站图床国内直连可用（cdn-msp*.<zzz.one|zzz.org|kiki>）
+          jmHosts[attempt % jmHosts.size]
         } else {
           val roots = imgRoots.ifEmpty { listOf(root) }
           val newRoot = roots[attempt % roots.size]
@@ -706,7 +718,7 @@ class DownloadExecutor(
 
     val candidates: List<String> =
       if (source is org.gotson.komga.download.jm.JmSource) {
-        source.coverUrls(comicId)
+        source.coverUrls(comicId).mapIndexed { i, u -> normalizeImageUrl(u, imgRoots, i, "jm") }
       } else {
         buildList {
           val raw = (runCatching { source.detail(comicId) }.getOrNull()?.get("cover") as? String)
@@ -801,7 +813,16 @@ class DownloadExecutor(
     raw: String,
     imgRoots: List<String>,
     index: Int,
+    sourceId: String = "",
   ): String {
+    if (sourceId == "jm") {
+      val absolute = if (raw.startsWith("//")) "https:$raw" else raw
+      return runCatching {
+        val uri = URI.create(absolute)
+        val query = uri.rawQuery?.let { "?$it" } ?: ""
+        "https://${jmHosts[index % jmHosts.size]}${uri.rawPath}$query"
+      }.getOrDefault(absolute)
+    }
     if (raw.startsWith("//")) {
       val rest = raw.removePrefix("//")
       val slash = rest.indexOf('/')

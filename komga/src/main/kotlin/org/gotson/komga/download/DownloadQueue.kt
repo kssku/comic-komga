@@ -362,15 +362,38 @@ class DownloadQueue(
     }
   }
 
-  /** 失败分类：前端据此分组、决定要不要重试。 */
-  private fun classifyError(msg: String?): String {
-    val m = (msg ?: "").lowercase()
+  /**
+   * 失败分类：前端据此分组、决定要不要重试。
+   * 2026-12-16 细化：timeout / ssl / no_images / source_error / storage / db 从原来的「unknown/network」里拆出来；
+   * 同时吃异常类名（有些异常 message 只有一句 "Connection refused" 甚至为空）。
+   */
+  private fun classifyError(msg: String?, type: String? = null): String {
+    val m = ((msg ?: "") + " " + (type ?: "")).lowercase()
     return when {
-      m.contains("403") || m.contains("登入") || m.contains("登录") || m.contains("login") -> "login_required"
-      m.contains("429") || m.contains("too many") -> "rate_limit"
-      m.contains("404") || m.contains("not found") -> "not_found"
-      m.contains("timeout") || m.contains("timed out") || m.contains("reset") ||
-        m.contains("connection") || m.contains("502") || m.contains("503") || m.contains("unreachable") -> "network"
+      m.contains("403") || m.contains("401") || m.contains("登入") || m.contains("登录") ||
+        m.contains("login") || m.contains("unauthorized") || m.contains("forbidden") ||
+        m.contains("auth_fail") || m.contains("auth fail") || (m.contains("token") && (m.contains("expire") || m.contains("失效"))) -> "login_required"
+      m.contains("429") || m.contains("too many") || m.contains("rate limit") ||
+        m.contains("限流") || m.contains("频繁") -> "rate_limit"
+      m.contains("404") || m.contains("not found") || m.contains("不存在") || m.contains("下架") ||
+        m.contains("找不到") -> "not_found"
+      m.contains("没有图片") || m.contains("没有取到图片") || m.contains("没有章节") || m.contains("合集没有章节") ||
+        m.contains("没有有效页") || m.contains("没有可用图链") || m.contains("图片列表为空") -> "no_images"
+      m.contains("ssl") || m.contains("handshake") || m.contains("pkix") || m.contains("certificate") ||
+        m.contains("证书") || m.contains("tls") || m.contains("remote host terminated") -> "ssl"
+      m.contains("connection is not available") || m.contains("postgres") || m.contains("jooq") ||
+        m.contains("jdbc") || m.contains("hikari") -> "db"
+      m.contains("timeout") || m.contains("timed out") || m.contains("超时") || m.contains("deadline") -> "timeout"
+      m.contains("no space") || m.contains("disk") || m.contains("i/o error") || m.contains("read-only") ||
+        m.contains("磁盘") || m.contains("permission denied") || m.contains("cd2") || m.contains("zip") ||
+        m.contains("打包") -> "storage"
+      m.contains("connection") || m.contains("reset") || m.contains("refused") || m.contains("connectexception") ||
+        m.contains("unknownhost") || m.contains("nodename") || m.contains("unreachable") || m.contains("no route") ||
+        m.contains("broken pipe") || m.contains("eof") || m.contains("socket") || m.contains("network") ||
+        m.contains("没有可用域名") || m.contains("没有可用线路") || m.contains("502") || m.contains("503") ||
+        m.contains("504") || m.contains("bad gateway") || m.contains("service unavailable") -> "network"
+      m.contains("业务码") || m.contains("返回 code") || m.contains("返回非 json") || m.contains("握手失败") ||
+        m.contains("http 5") || m.contains("status 5") || m.contains("http 4") -> "source_error"
       else -> "unknown"
     }
   }
@@ -552,9 +575,9 @@ class DownloadQueue(
         update(
           id,
           State.Failed,
-          message = e.message,
+          message = e.message ?: e.javaClass.simpleName,
           finishedAt = LocalDateTime.now(java.time.ZoneOffset.UTC),
-          errorKind = classifyError(e.message),
+          errorKind = classifyError(e.message, e.javaClass.simpleName),
         )
       }
     } finally {

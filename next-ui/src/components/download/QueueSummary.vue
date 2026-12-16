@@ -142,7 +142,7 @@
           <span class="text-body-2">{{ n }}</span>
           <v-spacer />
           <v-btn
-            v-if="kind !== 'login_required' && kind !== 'not_found'"
+            v-if="kind !== 'login_required' && kind !== 'not_found' && kind !== 'no_images'"
             size="x-small"
             variant="text"
             @click="retryByKind(kind)"
@@ -213,6 +213,12 @@ function kindLabel(kind: string) {
     rate_limit: fork.download.errRateLimit,
     not_found: fork.download.errNotFound,
     network: fork.download.errNetwork,
+    timeout: fork.download.errTimeout,
+    ssl: fork.download.errSsl,
+    no_images: fork.download.errNoImages,
+    source_error: fork.download.errSource,
+    storage: fork.download.errStorage,
+    db: fork.download.errDb,
     legacy: fork.download.errLegacy,
     unknown: fork.download.errUnknown,
   }
@@ -220,7 +226,7 @@ function kindLabel(kind: string) {
 }
 
 function kindColor(kind: string) {
-  if (kind === 'network') return 'warning'
+  if (['network', 'timeout', 'ssl', 'rate_limit', 'source_error', 'storage', 'db'].includes(kind)) return 'warning'
   if (kind === 'unknown' || kind === 'legacy') return 'secondary'
   return 'error'
 }

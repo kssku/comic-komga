@@ -183,13 +183,26 @@ function pageStateText(st: number) {
   return intl.formatMessage(fork.job.pending)
 }
 
-// 后端 error_kind 只有这几种：login_required / rate_limit / not_found / network / legacy / unknown
+// 后端 error_kind：login_required / rate_limit / not_found / no_images / timeout / ssl / network / source_error / storage / db / legacy / unknown
 function errorLabel(j: Job) {
+  const map: Record<string, any> = {
+    rate_limit: fork.job.errorRateLimit,
+    login_required: fork.job.errorForbidden,
+    timeout: fork.job.errorTimeout,
+    ssl: fork.job.errorSsl,
+    network: fork.job.errorNetwork,
+    not_found: fork.job.errorNotFound,
+    no_images: fork.job.errorNoImages,
+    source_error: fork.job.errorSource,
+    storage: fork.job.errorStorage,
+    db: fork.job.errorDb,
+  }
+  if (j.errorKind && map[j.errorKind]) return intl.formatMessage(map[j.errorKind])
   const m = (j.message || '').toLowerCase()
-  if (j.errorKind === 'rate_limit' || m.includes('429')) return intl.formatMessage(fork.job.errorRateLimit)
-  if (j.errorKind === 'login_required' || m.includes('403')) return intl.formatMessage(fork.job.errorForbidden)
-  if (j.errorKind === 'network' || m.includes('timeout')) return intl.formatMessage(fork.job.errorTimeout)
-  if (j.errorKind === 'not_found' || m.includes('404')) return intl.formatMessage(fork.job.errorNotFound)
+  if (m.includes('429')) return intl.formatMessage(fork.job.errorRateLimit)
+  if (m.includes('403')) return intl.formatMessage(fork.job.errorForbidden)
+  if (m.includes('timeout') || m.includes('超时')) return intl.formatMessage(fork.job.errorTimeout)
+  if (m.includes('404')) return intl.formatMessage(fork.job.errorNotFound)
   return intl.formatMessage(fork.job.errorGeneric)
 }
 

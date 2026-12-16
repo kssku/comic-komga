@@ -65,6 +65,12 @@ class DownloadExecutor(
   // 连同 cdn-msp / cdn-msp2 / cdn-msp3 三个子域一起轮换，不再依赖 7920 代理。
   @param:Value("\${komga.download.jm.image-roots:jmcomic-zzz.one,jmcomic-zzz.org,comic18j-kiki.com}")
   private val jmImageRootsRaw: String = "jmcomic-zzz.one,jmcomic-zzz.org,comic18j-kiki.com",
+  // CUSTOM FORK 2026-12-16：官方剩余分流入口（国际 18comic.vip / 分流1 fufi / 分流2 bubu）只能走代理；
+  // 直连 9 入口全部失败后兜底用，不参与首轮直连
+  @param:Value("\${komga.download.jm.fallback-proxy:}")
+  private val jmFallbackProxy: String = "",
+  @param:Value("\${komga.download.jm.proxy-image-roots:18comic.vip,comic18j-fufi.com,comic18j-bubu.com}")
+  private val jmProxyImageRootsRaw: String = "18comic.vip,comic18j-fufi.com,comic18j-bubu.com",
   @param:Value("\${komga.download.wnacg.img-roots:qy0.ru,wnimg2.cfd,wnimg1.cfd,wnimg3.cfd,wnimg4.cfd}")
   private val defaultImgRootsRaw: String = "qy0.ru",
   @param:Value("\${komga.download.concurrency:2}")
@@ -82,6 +88,15 @@ class DownloadExecutor(
     val roots =
       jmImageRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
         .ifEmpty { listOf("jmcomic-zzz.one", "jmcomic-zzz.org", "comic18j-kiki.com") }
+    val subs = listOf("cdn-msp", "cdn-msp2", "cdn-msp3")
+    roots.flatMap { r -> subs.map { "$it.$r" } }
+  }
+
+  /** 官方代理分流入口：18comic.vip / fufi / bubu 各 3 个子域，共 9 个（只能经代理） */
+  private val jmProxyHosts: List<String> by lazy {
+    val roots =
+      jmProxyImageRootsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        .ifEmpty { listOf("18comic.vip", "comic18j-fufi.com", "comic18j-bubu.com") }
     val subs = listOf("cdn-msp", "cdn-msp2", "cdn-msp3")
     roots.flatMap { r -> subs.map { "$it.$r" } }
   }
@@ -363,6 +378,9 @@ class DownloadExecutor(
         listOf(proxy)
       }
     val clients = proxyPool.associateWith { httpClient(if (useHelper) "" else it) }
+    // 2026-12-16：官方国际/分流1/分流2 图床只能走代理，作为直连 9 入口全失败后的兜底
+    val jmFallbackClient =
+      if (sourceId == "jm" && jmFallbackProxy.isNotBlank()) httpClient(jmFallbackProxy) else null
     // 2026-12-11: 页级进度（0=待下 1=完成 2=失败），节流 1s 回写数据库
     val pageStates = java.util.concurrent.atomic.AtomicIntegerArray(pages.size)
     val lastEmit = java.util.concurrent.atomic.AtomicLong(0)
@@ -413,13 +431,17 @@ class DownloadExecutor(
               val ext = url.substringBefore('?').substringAfterLast('.').ifBlank { "jpg" }.take(5)
               val target = tmp.resolve("%04d.%s".format(i + 1, ext))
               var lastError: Exception? = null
-              for (attempt in 0 until 8) {
+              val maxAttempts = if (jmFallbackClient != null) 8 + jmProxyHosts.size else 8
+              for (attempt in 0 until maxAttempts) {
                 if (isCancelled()) throw java.util.concurrent.CancellationException("已取消")
                 // CDN 会 TLS 重置 / 429：根域与子域一起轮换（单换子域不够）
                 // wnacg 的图链来自网页版，host 与 verify 签名绑定，**不能换域名**。
+                val jmProxyAttempt = sourceId == "jm" && jmFallbackClient != null && attempt >= 8
                 val candidate =
                   if (sourceId == "wnacg") {
                     url
+                  } else if (jmProxyAttempt) {
+                    rotateHost(url, imgRoots, attempt - 8, "jm-proxy")
                   } else if (attempt == 0) {
                     url
                   } else {
@@ -440,12 +462,15 @@ class DownloadExecutor(
                   val req =
                     HttpRequest
                       .newBuilder(URI.create(finalUrl))
-                      .timeout(Duration.ofSeconds(timeoutSeconds))
+                      .timeout(Duration.ofSeconds(if (jmProxyAttempt) minOf(timeoutSeconds, 15L) else timeoutSeconds))
                       .header("User-Agent", UA)
                       .header("Referer", "https://www.wnacg.com/")
                       .GET()
                       .build()
-                  val resp = clients.getValue(proxyPool[i % proxyPool.size]).send(req, HttpResponse.BodyHandlers.ofFile(target))
+                  val client =
+                    if (jmProxyAttempt) jmFallbackClient!!
+                    else clients.getValue(proxyPool[i % proxyPool.size])
+                  val resp = client.send(req, HttpResponse.BodyHandlers.ofFile(target))
                   if (resp.statusCode() in 200..299) {
                     // 2026-12-15：webp 无编码器 → descramble 退回 PNG 时，这里拿到改好扩展名的新文件
                     val outFile = descrambler?.invoke(target, url) ?: target
@@ -535,6 +560,9 @@ class DownloadExecutor(
         if (sourceId == "jm") {
           // 2026-12-16：官方站图床国内直连可用（cdn-msp*.<zzz.one|zzz.org|kiki>）
           jmHosts[attempt % jmHosts.size]
+        } else if (sourceId == "jm-proxy") {
+          // 国际/分流1/分流2（18comic.vip/fufi/bubu）只能走代理的分流入口
+          jmProxyHosts[attempt % jmProxyHosts.size]
         } else {
           val roots = imgRoots.ifEmpty { listOf(root) }
           val newRoot = roots[attempt % roots.size]

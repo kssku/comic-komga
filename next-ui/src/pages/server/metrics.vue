@@ -1,33 +1,26 @@
 <template>
-  <v-container fluid class="pa-0 pa-sm-4">
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.metrics.title)"
+      :subtitle="$formatMessage(fork.metrics.subtitle)"
+      icon="i-mdi:chart-line"
+    />
     <EmptyStateNetworkError v-if="error" />
 
     <v-skeleton-loader v-else-if="!data" type="article@4" />
 
     <template v-else>
-      <v-alert
+      <StatusStrip
         v-if="stale"
-        type="warning"
-        variant="tonal"
-        density="compact"
-        class="mb-2"
-      >
-        {{ $formatMessage(fork.metrics.stale)
-        }}{{
-          lastSuccessAt
-            ? $formatMessage(fork.metrics.lastSuccess, {
-                time: new Date(lastSuccessAt).toLocaleTimeString(),
-              })
-            : ''
-        }}
-      </v-alert>
+        state="stale"
+        :message="staleMessage"
+      />
 
       <v-alert
         v-if="alerts.length"
         :type="alerts.some((a) => a.level === 'error') ? 'error' : 'warning'"
         variant="tonal"
         density="compact"
-        class="mb-4"
       >
         <div v-for="a in alerts" :key="a.text" class="text-body-2">· {{ a.text }}</div>
       </v-alert>
@@ -35,21 +28,21 @@
       <v-row dense>
         <!-- 系统 -->
         <v-col cols="12" md="6">
-          <v-card height="100%">
+          <v-card height="100%" variant="outlined">
             <v-card-text>
-              <div class="text-label-large mb-3">{{ $formatMessage(fork.metrics.system) }}</div>
+              <div class="text-title-medium mb-3">{{ $formatMessage(fork.metrics.system) }}</div>
               <v-row dense>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.cpu) }}</div>
-                  <div class="text-h6">{{ pct(current.cpu) }}</div>
+                  <div class="text-title-large">{{ pct(current.cpu) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.load1m) }}</div>
-                  <div class="text-h6">{{ num(current.load1m, 2) }}</div>
+                  <div class="text-title-large">{{ num(current.load1m, 2) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.memory) }}</div>
-                  <div class="text-h6">
+                  <div class="text-title-large">
                     {{ mb(current.memUsed) }} <span class="text-caption">/ {{ mb(current.memTotal) }}</span>
                   </div>
                 </v-col>
@@ -58,7 +51,7 @@
                     {{ $formatMessage(fork.metrics.disk) }}
                     <v-icon v-if="diskLow" icon="i-mdi:alert" size="x-small" color="warning" />
                   </div>
-                  <div class="text-h6">
+                  <div class="text-title-large">
                     {{ gb(current.diskFree) }}
                     <span class="text-caption">{{ $formatMessage(fork.metrics.available) }}</span>
                   </div>
@@ -73,23 +66,23 @@
 
         <!-- JVM -->
         <v-col cols="12" md="6">
-          <v-card height="100%">
+          <v-card height="100%" variant="outlined">
             <v-card-text>
-              <div class="text-label-large mb-3">{{ $formatMessage(fork.metrics.jvm) }}</div>
+              <div class="text-title-medium mb-3">{{ $formatMessage(fork.metrics.jvm) }}</div>
               <v-row dense>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.heap) }}</div>
-                  <div class="text-h6">
+                  <div class="text-title-large">
                     {{ mb(current.heapUsed) }} <span class="text-caption">/ {{ mb(current.heapMax) }}</span>
                   </div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.threads) }}</div>
-                  <div class="text-h6">{{ num(current.threads, 0) }}</div>
+                  <div class="text-title-large">{{ num(current.threads, 0) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.gc) }}</div>
-                  <div class="text-h6">
+                  <div class="text-title-large">
                     {{ num(current.gcCount, 0) }}
                     <span class="text-caption"
                       >{{ $formatMessage(fork.metrics.times) }} / {{ ms(current.gcTimeMs) }}</span
@@ -98,7 +91,7 @@
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.uptime) }}</div>
-                  <div class="text-h6">{{ uptime }}</div>
+                  <div class="text-title-large">{{ uptime }}</div>
                 </v-col>
               </v-row>
               <div class="mt-3" style="height: 28px">
@@ -110,25 +103,25 @@
 
         <!-- 库 -->
         <v-col cols="12" md="6">
-          <v-card height="100%">
+          <v-card height="100%" variant="outlined">
             <v-card-text>
-              <div class="text-label-large mb-3">{{ $formatMessage(fork.metrics.library) }}</div>
+              <div class="text-title-medium mb-3">{{ $formatMessage(fork.metrics.library) }}</div>
               <v-row dense>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.books) }}</div>
-                  <div class="text-h6">≈ {{ count(current.books) }}</div>
+                  <div class="text-title-large">≈ {{ count(current.books) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.series) }}</div>
-                  <div class="text-h6">≈ {{ count(current.series) }}</div>
+                  <div class="text-title-large">≈ {{ count(current.series) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.database) }}</div>
-                  <div class="text-h6">{{ mb(current.dbSize) }}</div>
+                  <div class="text-title-large">{{ mb(current.dbSize) }}</div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.added24h) }}</div>
-                  <div class="text-h6">{{ count(current.booksAdded24h) }}</div>
+                  <div class="text-title-large">{{ count(current.booksAdded24h) }}</div>
                 </v-col>
               </v-row>
             </v-card-text>
@@ -137,24 +130,24 @@
 
         <!-- 下载 -->
         <v-col cols="12" md="6">
-          <v-card height="100%">
+          <v-card height="100%" variant="outlined">
             <v-card-text>
-              <div class="text-label-large mb-3">{{ $formatMessage(fork.metrics.downloads) }}</div>
+              <div class="text-title-medium mb-3">{{ $formatMessage(fork.metrics.downloads) }}</div>
               <v-row dense>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.runningQueued) }}</div>
-                  <div class="text-h6">
+                  <div class="text-title-large">
                     {{ num(current.dlRunning, 0) }}
                     <span class="text-caption">/ {{ num(current.dlQueued, 0) }}</span>
                   </div>
                 </v-col>
                 <v-col cols="6">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.failedCancelled) }}</div>
-                  <div class="text-h6">{{ num(current.dlFailed, 0) }}</div>
+                  <div class="text-title-large">{{ num(current.dlFailed, 0) }}</div>
                 </v-col>
                 <v-col cols="12">
                   <div class="text-caption text-medium-emphasis">{{ $formatMessage(fork.metrics.bytes24h) }}</div>
-                  <div class="text-h6">{{ gb(current.dlBytes24h) }}</div>
+                  <div class="text-title-large">{{ gb(current.dlBytes24h) }}</div>
                 </v-col>
               </v-row>
               <div class="mt-3" style="height: 28px">
@@ -165,7 +158,7 @@
         </v-col>
       </v-row>
 
-      <div class="text-caption text-medium-emphasis mt-3">
+      <div class="text-caption text-medium-emphasis">
         {{ sampledText }} · {{ $formatMessage(fork.metrics.footer) }}
       </div>
     </template>
@@ -175,6 +168,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import ServerMetricsSparkline from '@/components/server/MetricsSparkline.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatusStrip from '@/components/common/StatusStrip.vue'
 import { useIntl } from 'vue-intl'
 import { usePolling } from '@/composables/usePolling'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
@@ -192,6 +187,16 @@ const data = ref<MetricsPayload | null>(null)
 const error = ref(false)
 const stale = ref(false)
 const lastSuccessAt = ref<number | null>(null)
+
+const staleMessage = computed(
+  () =>
+    intl.formatMessage(fork.metrics.stale) +
+    (lastSuccessAt.value
+      ? intl.formatMessage(fork.metrics.lastSuccess, {
+          time: new Date(lastSuccessAt.value).toLocaleTimeString(),
+        })
+      : ''),
+)
 
 const current = computed(() => data.value?.current || {})
 const series = computed(() => data.value?.series || {})

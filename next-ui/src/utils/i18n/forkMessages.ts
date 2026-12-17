@@ -321,6 +321,8 @@ export const forkMessages = {
   },
 
   metrics: {
+    title: d('fork.metrics.title', '运行指标', 'Metrics page title'),
+    subtitle: d('fork.metrics.subtitle', '服务器、JVM、书库与下载的实时采样', 'Metrics page subtitle'),
     system: d('fork.metrics.system', '系统', 'Metrics: system card'),
     jvm: d('fork.metrics.jvm', 'JVM', 'Metrics: jvm card'),
     library: d('fork.metrics.library', '库', 'Metrics: library card'),

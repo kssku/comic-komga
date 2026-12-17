@@ -7,6 +7,7 @@ import org.gotson.komga.domain.model.KomgaUser
 import org.gotson.komga.domain.persistence.BookRepository
 import org.gotson.komga.infrastructure.security.KomgaPrincipal
 import org.gotson.komga.infrastructure.web.toFilePath
+import org.gotson.komga.interfaces.api.rest.PipelineSummaryController
 import org.gotson.komga.interfaces.sse.dto.BookImportSseDto
 import org.gotson.komga.interfaces.sse.dto.BookSseDto
 import org.gotson.komga.interfaces.sse.dto.CollectionSseDto
@@ -38,6 +39,7 @@ private val logger = KotlinLogging.logger {}
 class SseController(
   private val bookRepository: BookRepository,
   private val tasksRepository: TasksRepository,
+  private val pipelineSummaryController: PipelineSummaryController,
 ) : SmartLifecycle {
   private var acceptingConnections = true
   private val emitters = Collections.synchronizedMap(HashMap<SseEmitter, KomgaUser>())
@@ -73,6 +75,14 @@ class SseController(
     if (emitters.isNotEmpty()) {
       val tasksCount = tasksRepository.countBySimpleType()
       emitSse("TaskQueueStatus", TaskQueueSseDto(tasksCount.values.sum(), tasksCount), adminOnly = true)
+    }
+  }
+
+  @Scheduled(fixedRate = 10_000)
+  fun pipelineStatus() {
+    if (emitters.isNotEmpty()) {
+      val data = runCatching { pipelineSummaryController.summary() }.getOrNull() ?: return
+      emitSse("PipelineStatus", data)
     }
   }
 

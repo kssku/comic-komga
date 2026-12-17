@@ -72,6 +72,35 @@
         </v-col>
       </v-row>
 
+      <v-card v-if="(summary?.recentJobs?.length ?? 0) > 0" class="pa-4" variant="outlined">
+        <div class="d-flex align-center ga-2 mb-2">
+          <v-icon icon="i-mdi:history" />
+          <div class="text-title-small">最近下载任务</div>
+        </div>
+        <v-table density="compact">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>标题 / 目标</th>
+              <th>源</th>
+              <th>状态</th>
+              <th>页数</th>
+              <th>错误</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="job in summary?.recentJobs ?? []" :key="job.id">
+              <td class="text-caption">{{ job.createdAt }}</td>
+              <td class="text-caption">{{ job.title || job.targetId }}</td>
+              <td class="text-caption">{{ job.source }}</td>
+              <td class="text-caption">{{ job.state }}</td>
+              <td class="text-caption">{{ job.donePages }}/{{ job.pages }}</td>
+              <td class="text-caption">{{ job.errorKind || job.message }}</td>
+            </tr>
+          </tbody>
+        </v-table>
+      </v-card>
+
       <v-card class="pa-4" variant="outlined">
         <div class="d-flex align-center ga-2 mb-2">
           <v-icon icon="i-mdi:format-list-checks" />

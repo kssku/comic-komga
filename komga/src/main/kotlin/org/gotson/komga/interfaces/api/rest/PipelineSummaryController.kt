@@ -62,6 +62,7 @@ class PipelineSummaryController(
         "integrity" to readJsonFile(integrityStatusFile),
         "integrityPatrol" to readJsonFile(integrityPatrolFile),
         "migration" to migrationCounts(),
+        "recentJobs" to recentJobs(),
       )
     cache.set(now to data)
     return data
@@ -97,6 +98,31 @@ class PipelineSummaryController(
       raw
     }.getOrNull()
   }
+
+  private fun recentJobs(): List<Map<String, Any?>>? =
+    runCatching {
+      dsl
+        .resultQuery(
+          "select id, source_id, target_id, coalesce(title,''), state, pages, done_pages, failed_pages, " +
+            "coalesce(error_kind,''), coalesce(left(message,160),''), to_char(created_at,'MM-DD HH24:MI') " +
+            "from download_job order by created_at desc limit 12",
+        ).fetch()
+        .map { row ->
+          mapOf(
+            "id" to row.get(0)?.toString(),
+            "source" to row.get(1)?.toString(),
+            "targetId" to row.get(2)?.toString(),
+            "title" to row.get(3)?.toString(),
+            "state" to row.get(4)?.toString(),
+            "pages" to ((row.get(5) as? Number)?.toInt() ?: 0),
+            "donePages" to ((row.get(6) as? Number)?.toInt() ?: 0),
+            "failedPages" to ((row.get(7) as? Number)?.toInt() ?: 0),
+            "errorKind" to row.get(8)?.toString(),
+            "message" to row.get(9)?.toString(),
+            "createdAt" to row.get(10)?.toString(),
+          )
+        }
+    }.getOrNull()
 
   private fun migrationCounts(): Map<String, Long>? =
     runCatching {

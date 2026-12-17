@@ -24,6 +24,7 @@ import { defineMessage } from 'vue-intl'
 import { useErrorCodeFormatter } from '@/composables/errorCodeFormatter'
 import { useImageCacheStore } from '@/stores/image-cache'
 import { useTaskQueueStore } from '@/stores/task-queue'
+import { usePipelineStore } from '@/stores/pipeline'
 const namedEvents = [
   'LibraryAdded',
   'LibraryChanged',
@@ -54,6 +55,7 @@ const namedEvents = [
   'ThumbnailSeriesCollectionAdded',
   'ThumbnailSeriesCollectionDeleted',
   'TaskQueueStatus',
+  'PipelineStatus',
   'SessionExpired',
 ]
 
@@ -138,6 +140,11 @@ const SSETaskQueueSchema = v.object({
   }),
 })
 
+const SSEPipelineSchema = v.object({
+  event: v.picklist(['PipelineStatus']),
+  data: v.any(),
+})
+
 const SSEThumbnailBookSchema = v.object({
   event: v.picklist(['ThumbnailBookAdded', 'ThumbnailBookDeleted']),
   data: v.object({
@@ -182,6 +189,7 @@ const SSEEventSchema = v.variant('event', [
   SSEReadProgressSeriesSchema,
   SSESessionExpiredSchema,
   SSETaskQueueSchema,
+  SSEPipelineSchema,
   SSEThumbnailBookSchema,
   SSEThumbnailSeriesSchema,
   SSEThumbnailReadListSchema,
@@ -206,6 +214,7 @@ export const useSSE = createGlobalState(() => {
   const messagesStore = useMessagesStore()
   const cacheStore = useImageCacheStore()
   const taskStore = useTaskQueueStore()
+  const pipelineStore = usePipelineStore()
   const router = useRouter()
   const { convertErrorCodes } = useErrorCodeFormatter()
 
@@ -437,6 +446,12 @@ export const useSSE = createGlobalState(() => {
       case 'TaskQueueStatus':
         taskStore.count = event.data.count
         taskStore.countByType = event.data.countByType
+        break
+      case 'PipelineStatus':
+        pipelineStore.summary = event.data
+        pipelineStore.lastSuccessAt = Date.now()
+        pipelineStore.stale = false
+        pipelineStore.error = false
         break
       case 'ThumbnailBookAdded':
       case 'ThumbnailBookDeleted':

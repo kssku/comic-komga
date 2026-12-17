@@ -15,6 +15,7 @@ export interface PipelineSummary {
   integrity?: Record<string, any> | null
   integrityPatrol?: Record<string, any> | null
   migration?: Record<string, number> | null
+  recentJobs?: Array<Record<string, any>> | null
 }
 
 /** 流水线状态单例：顶栏胶囊与 /pipeline 共用同一份数据与轮询。 */
@@ -47,7 +48,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
     timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       void load()
-    }, 10000)
+    }, 30000)
   }
 
   function stop() {

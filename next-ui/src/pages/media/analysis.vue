@@ -79,7 +79,7 @@
           </v-btn>
           <v-spacer />
           <span class="text-caption text-medium-emphasis align-self-center">
-            {{ $formatMessage(fork.media.batchHint) }}
+            {{ $formatMessage(fork.media.batchHint) }} · 内部任务队列 {{ analyzeTasks }}
           </span>
         </div>
       </v-card-text>
@@ -90,7 +90,7 @@
       <v-card-text>
         <div class="text-label-large mb-2">{{ $formatMessage(fork.media.recentFailures) }}</div>
         <v-list density="compact" class="pa-0">
-          <v-list-item v-for="b in failedSamples" :key="b.id" :to="`/books/${b.id}`">
+          <v-list-item v-for="b in failedSamples" :key="b.id" :to="`/book/${b.id}`">
             <v-list-item-title class="text-body-2">{{ b.name }}</v-list-item-title>
             <v-list-item-subtitle class="text-caption">
               {{ b.seriesTitle || $formatMessage(fork.media.single) }} ·
@@ -108,6 +108,9 @@
       </v-btn>
       <v-btn to="/media/duplicate-files" variant="text" prepend-icon="i-mdi:file-multiple">
         {{ $formatMessage(fork.media.duplicateFiles) }}
+      </v-btn>
+      <v-btn to="/pipeline" variant="text" prepend-icon="i-mdi:pipe">
+        流水线总览
       </v-btn>
     </div>
 
@@ -130,14 +133,18 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useIntl } from 'vue-intl'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { komgaGetBooks } from '@/generated/openapi'
 import { filterToQuery } from '@/functions/filter'
 import { enrichRouteQuery } from '@/functions/router'
+import { usePolling } from '@/composables/usePolling'
+import { useTaskQueueStore } from '@/stores/task-queue'
 
 const intl = useIntl()
+const taskStore = useTaskQueueStore()
+const analyzeTasks = computed(() => taskStore.countByType?.AnalyzeBook ?? 0)
 
 const statuses = ['UNKNOWN', 'READY', 'ERROR', 'UNSUPPORTED'] as const
 type Status = (typeof statuses)[number]
@@ -252,9 +259,12 @@ async function runBatch() {
   }
 }
 
-onMounted(async () => {
-  await Promise.all([loadCounts(), loadFailedSamples()])
-})
+usePolling(
+  async () => {
+    await Promise.all([loadCounts(), loadFailedSamples()])
+  },
+  { interval: 15000, hiddenInterval: 60000 },
+)
 </script>
 
 <route lang="yaml">

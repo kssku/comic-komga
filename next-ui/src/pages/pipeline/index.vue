@@ -2,6 +2,9 @@
   <v-container class="pa-4 d-flex flex-column ga-4">
     <div class="d-flex flex-wrap align-center ga-3">
       <div class="text-title-large">流水线总览</div>
+      <span v-if="lastSuccessAt" class="text-caption text-medium-emphasis">
+        上次成功 {{ new Date(lastSuccessAt).toLocaleTimeString() }}
+      </span>
       <v-spacer />
       <v-btn
         variant="tonal"
@@ -26,80 +29,64 @@
       :cols="4"
     />
 
-    <v-row
-      v-else
-      dense
-    >
-      <v-col
-        v-for="stage in stages"
-        :key="stage.key"
-        cols="12"
-        sm="6"
-        md="4"
-      >
-        <v-card
-          class="pa-4 h-100 d-flex flex-column ga-1"
-          variant="tonal"
+    <template v-else>
+      <v-row dense>
+        <v-col
+          v-for="stage in stages"
+          :key="stage.key"
+          cols="12"
+          sm="6"
+          md="4"
         >
-          <div class="d-flex align-center ga-2">
-            <v-icon :icon="stage.icon" />
-            <div class="text-title-small">{{ stage.title }}</div>
-            <v-spacer />
-            <v-chip
-              size="small"
-              :color="stage.color"
-            >
-              {{ stage.badge }}
-            </v-chip>
-          </div>
-          <div class="text-headline-small">{{ stage.headline }}</div>
-          <div class="text-body-small text-medium-emphasis">{{ stage.detail }}</div>
-        </v-card>
-      </v-col>
-    </v-row>
+          <v-card
+            class="pa-4 h-100 d-flex flex-column ga-1"
+            variant="tonal"
+            :to="stage.to"
+            :ripple="!!stage.to"
+          >
+            <div class="d-flex align-center ga-2">
+              <v-icon :icon="stage.icon" />
+              <div class="text-title-small">{{ stage.title }}</div>
+              <v-spacer />
+              <v-chip
+                size="small"
+                :color="stage.color"
+              >
+                {{ stage.badge }}
+              </v-chip>
+            </div>
+            <div class="text-headline-small">{{ stage.headline }}</div>
+            <div class="text-body-small text-medium-emphasis">{{ stage.detail }}</div>
+          </v-card>
+        </v-col>
+      </v-row>
+
+      <v-card class="pa-4" variant="outlined">
+        <div class="d-flex align-center ga-2 mb-2">
+          <v-icon icon="i-mdi:format-list-checks" />
+          <div class="text-title-small">内部任务队列（Komga）</div>
+        </div>
+        <div v-if="taskEntries.length" class="d-flex flex-wrap ga-3">
+          <v-chip v-for="[type, count] in taskEntries" :key="type" size="small" variant="tonal">
+            {{ taskLabel(type) }} · {{ count }}
+          </v-chip>
+        </div>
+        <div v-else class="text-body-small text-medium-emphasis">当前没有运行中的内部任务</div>
+      </v-card>
+    </template>
   </v-container>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { apiJson } from '@/functions/api'
+import { computed } from 'vue'
+import { usePipelineSummary } from '@/composables/pipeline'
 import { usePolling } from '@/composables/usePolling'
-import { useDownloadQueue } from '@/composables/download'
 import StatusStrip from '@/components/common/StatusStrip.vue'
 import SkeletonGrid from '@/components/common/SkeletonGrid.vue'
+import { taskNameMessage } from '@/utils/i18n/enum/task'
 
-interface Summary {
-  media?: Record<string, number> | null
-  coverTasks?: Record<string, number> | null
-  tagTasks?: Record<string, number> | null
-  coverKeys?: number | null
-  archiveFiles?: number | null
-}
-
-const summary = ref<Summary | null>(null)
-const loading = ref(false)
-const error = ref(false)
-const stale = ref(false)
-const lastOk = ref<number | null>(null)
-
-const { queueStats, uploadStatus, integrityStatus } = useDownloadQueue()
-
-async function load() {
-  loading.value = true
-  try {
-    summary.value = await apiJson<Summary>('/api/v1/pipeline/summary')
-    error.value = false
-    stale.value = false
-    lastOk.value = Date.now()
-  } catch {
-    if (summary.value) stale.value = true
-    else error.value = true
-  } finally {
-    loading.value = false
-  }
-}
-
-usePolling(load, { interval: 10000, hiddenInterval: 60000 })
+const { summary, loading, error, stale, lastSuccessAt, load } = usePipelineSummary()
+usePolling(load, { interval: 10000, hiddenInterval: 60000, immediate: false })
 
 const stripState = computed(() => {
   if (error.value) return 'error'
@@ -115,67 +102,105 @@ const stripMessage = computed(() =>
       : '',
 )
 
+const taskEntries = computed(() =>
+  Object.entries(summary.value?.tasks ?? {}).filter(([, n]) => (n ?? 0) > 0),
+)
+function taskLabel(type: string) {
+  const m = taskNameMessage[type]
+  return m ? String(m.defaultMessage ?? type) : type
+}
+
 const stages = computed(() => {
   const s = summary.value ?? {}
   const media = s.media ?? {}
   const cover = s.coverTasks ?? {}
   const tag = s.tagTasks ?? {}
-  const q = queueStats.value
-  const uploadPending = uploadStatus.value?.pending?.length ?? 0
+  const q = (s.queue ?? {}) as Record<string, any>
+  const upload = (s.upload ?? {}) as Record<string, any>
+  const integrity = (s.integrity ?? {}) as Record<string, any>
+  const patrol = (s.integrityPatrol ?? {}) as Record<string, any>
+  const migration = (s.migration ?? {}) as Record<string, number>
+  const migrationTotal = Object.values(migration).reduce((a, b) => a + b, 0)
+  const active = (q.running ?? 0) + (q.queued ?? 0)
+  const uploadPending = upload.pendingCount ?? upload.pending?.length ?? 0
+  const uploadAge = upload.updatedAt ? Math.max(0, Math.floor(Date.now() / 1000 - upload.updatedAt)) : null
+  const uploadSuspicious = uploadPending > 0 && (uploadAge ?? 0) > 600
+  const analyzeTasks = s.tasks?.AnalyzeBook ?? 0
+  const integrityText = [
+    `抽查 ${integrity.checked ?? 0} 本（缺失 ${integrity.missingCount ?? 0} / 损坏 ${integrity.corruptCount ?? 0}）`,
+    patrol.at ? `全量巡检 缺文件 ${patrol.booksWithoutFile ?? 0} / 未登记文件 ${patrol.filesWithoutBook ?? 0}` : '',
+  ].filter(Boolean).join(' · ')
+
   return [
     {
       key: 'download',
       title: '发现 / 下载',
       icon: 'i-mdi:download',
-      headline: `${q?.running ?? 0} 运行 · ${q?.queued ?? 0} 排队`,
-      detail: `失败 ${q?.failed ?? 0} · 完成 ${q?.done ?? 0}`,
-      badge: q?.queued ? '运行中' : '空闲',
-      color: q?.failed ? 'warning' : 'primary',
+      headline: `${q.running ?? 0} 运行 · ${q.queued ?? 0} 排队`,
+      detail: `失败 ${q.failed ?? 0} · 完成 ${q.done ?? 0}${q.paused ? ' · 队列已暂停' : ''}`,
+      badge: q.paused ? '已暂停' : active > 0 ? '运行中' : '空闲',
+      color: q.paused ? 'warning' : active > 0 ? 'primary' : q.failed > 0 ? 'warning' : 'success',
+      to: '/download/queue',
     },
     {
       key: 'upload',
       title: '上传',
       icon: 'i-mdi:cloud-upload',
       headline: `${uploadPending} 待上传`,
-      detail: `完整性缺失 ${integrityStatus.value?.missingCount ?? 0} · 损坏 ${integrityStatus.value?.corruptCount ?? 0}`,
-      badge: uploadPending ? '进行中' : '空闲',
-      color: uploadPending ? 'primary' : undefined,
+      detail: `上传中 ${upload.counts?.uploading ?? 0} · 卡住 ${upload.counts?.stuck ?? 0} · 失败 ${upload.counts?.failed ?? 0}${uploadAge !== null ? ` · 状态更新 ${uploadAge}s 前` : ''}${uploadSuspicious ? ' · 可能已停' : ''}`,
+      badge: uploadPending ? (uploadSuspicious ? '可能已停' : '进行中') : '空闲',
+      color: uploadSuspicious ? 'warning' : uploadPending ? 'primary' : 'success',
+      to: '/download/queue',
     },
     {
       key: 'archive',
       title: '归档（comic_meta）',
       icon: 'i-mdi:archive',
       headline: `${(s.archiveFiles ?? 0).toLocaleString()} 条归档文件`,
-      detail: `封面已有 key：${(s.coverKeys ?? 0).toLocaleString()}`,
+      detail: `封面 key：${(s.coverKeys ?? 0).toLocaleString()} · ${integrityText}`,
       badge: '只读',
       color: undefined,
+      to: undefined,
     },
     {
       key: 'analysis',
       title: '分析',
       icon: 'i-mdi:chart-donut',
       headline: `${(media.ready ?? 0).toLocaleString()} READY`,
-      detail: `UNKNOWN ${(media.unknown ?? 0).toLocaleString()} · ERROR ${(media.error ?? 0).toLocaleString()}`,
-      badge: (media.unknown ?? 0) > 0 ? '待补' : '完成',
-      color: (media.unknown ?? 0) > 0 ? 'warning' : 'success',
+      detail: `UNKNOWN ${(media.unknown ?? 0).toLocaleString()} · ERROR ${(media.error ?? 0).toLocaleString()}${analyzeTasks > 0 ? ` · 队列中 ${analyzeTasks}` : ''}`,
+      badge: analyzeTasks > 0 ? '分析中' : (media.unknown ?? 0) > 0 ? '待分析' : '完成',
+      color: analyzeTasks > 0 ? 'primary' : (media.unknown ?? 0) > 0 ? 'warning' : 'success',
+      to: '/media/analysis',
     },
     {
       key: 'cover',
       title: '封面',
       icon: 'i-mdi:image',
       headline: `${(cover.done ?? 0).toLocaleString()} 完成`,
-      detail: `待处理 ${(cover.new ?? 0).toLocaleString()} · 失败 ${(cover.failed ?? 0).toLocaleString()} · 处理中 ${(cover.claimed ?? 0).toLocaleString()}`,
-      badge: (cover.new ?? 0) > 0 ? '进行中' : '完成',
-      color: (cover.failed ?? 0) > 0 ? 'warning' : 'success',
+      detail: `待处理 ${(cover.new ?? 0).toLocaleString()} · 处理中 ${(cover.claimed ?? 0).toLocaleString()} · 失败 ${(cover.failed ?? 0).toLocaleString()}`,
+      badge: (cover.claimed ?? 0) > 0 ? '运行中' : (cover.new ?? 0) > 0 ? '待处理' : (cover.failed ?? 0) > 0 ? '有失败' : '完成',
+      color: (cover.claimed ?? 0) > 0 ? 'primary' : (cover.failed ?? 0) > 0 ? 'warning' : (cover.new ?? 0) > 0 ? 'warning' : 'success',
+      to: undefined,
     },
     {
       key: 'tag',
       title: '标签',
       icon: 'i-mdi:tag',
       headline: `${(tag.done ?? 0).toLocaleString()} 完成`,
-      detail: `待处理 ${(tag.new ?? 0).toLocaleString()} · 失败 ${(tag.failed ?? 0).toLocaleString()}`,
-      badge: (tag.new ?? 0) > 0 ? '待处理' : '完成',
-      color: (tag.failed ?? 0) > 0 ? 'warning' : 'success',
+      detail: `待处理 ${(tag.new ?? 0).toLocaleString()} · 失败 ${(tag.failed ?? 0).toLocaleString()} · 无标签 ${(tag.notag ?? 0).toLocaleString()}`,
+      badge: (tag.new ?? 0) > 0 ? '待处理' : (tag.failed ?? 0) > 0 ? '有失败' : '完成',
+      color: (tag.failed ?? 0) > 0 ? 'warning' : (tag.new ?? 0) > 0 ? 'warning' : 'success',
+      to: undefined,
+    },
+    {
+      key: 'migration',
+      title: '迁移（oneshots → series）',
+      icon: 'i-mdi:folder-move',
+      headline: `${migrationTotal.toLocaleString()} 剩余`,
+      detail: Object.entries(migration).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n.toLocaleString()}`).join(' · ') || '全部完成',
+      badge: migrationTotal > 0 ? '迁移中' : '完成',
+      color: migrationTotal > 0 ? 'primary' : 'success',
+      to: undefined,
     },
   ]
 })

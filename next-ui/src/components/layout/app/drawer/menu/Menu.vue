@@ -1,6 +1,7 @@
 <template>
   <v-list nav>
     <LayoutAppDrawerMenuLibraries />
+    <LayoutAppDrawerMenuPipeline v-if="isAdmin" />
     <LayoutAppDrawerMenuImport v-if="isAdmin" />
     <LayoutAppDrawerMenuMedia v-if="isAdmin" />
     <LayoutAppDrawerMenuDownload />

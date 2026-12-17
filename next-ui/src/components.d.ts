@@ -166,6 +166,7 @@ declare module 'vue' {
     LayoutAppDrawerMenuLibraries: typeof import('./components/layout/app/drawer/menu/Libraries.vue')['default']
     LayoutAppDrawerMenuLibraryItem: typeof import('./components/layout/app/drawer/menu/LibraryItem.vue')['default']
     LayoutAppDrawerMenuMedia: typeof import('./components/layout/app/drawer/menu/Media.vue')['default']
+    LayoutAppDrawerMenuPipeline: typeof import('./components/layout/app/drawer/menu/Pipeline.vue')['default']
     LayoutAppDrawerMenuServer: typeof import('./components/layout/app/drawer/menu/Server.vue')['default']
     LayoutAppDrawerReorderLibraries: typeof import('./components/layout/app/drawer/ReorderLibraries.vue')['default']
     LayoutAppLibrarySwitcher: typeof import('./components/layout/app/LibrarySwitcher.vue')['default']

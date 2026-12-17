@@ -74,7 +74,6 @@ export const forkMessages = {
     integrityMissing: d('fork.download.integrity_missing', '缺失 {n}', 'Missing files'),
     integrityCorrupt: d('fork.download.integrity_corrupt', '损坏 {n}', 'Corrupt files'),
     integrityHint: d('fork.download.integrity_hint', '每夜自动抽查一批', 'Integrity hint'),
-    cd2Queue: d('fork.download.cd2_queue', 'CD2 队列 {n}', 'CD2 upload queue size'),
     uploadPaused: d('fork.download.upload_paused', '上传已暂停（115 异常）', 'Uploads paused'),
     cd2Title: d('fork.download.cd2_title', 'CD2 上传控制', 'CD2 upload control card'),
     cd2Threads: d('fork.download.cd2_threads', '上传线程', 'Upload threads'),
@@ -227,16 +226,18 @@ export const forkMessages = {
     retry: d('fork.media.retry', '重试', 'Retry'),
     onDemand: d(
       'fork.media.on_demand',
-      '媒体分析是按需的：书在第一次打开时才读取压缩包分析（通常几秒），之后从数据库读取。扫描阶段不做分析，所以库里大量书会停留在「待分析」。',
+      '媒体分析有两条路径：打开书时按需分析（读该压缩包，通常几秒），以及批处理（这里的按钮或流水线里的批量分析）。扫描阶段默认不读归档，所以新入库的书可能停留在「待分析」。',
       'On-demand explanation',
     ),
     costWarning: d(
       'fork.media.cost_warning',
-      '注意：分析需要把整个压缩包读一遍。本库在云盘挂载上，全库分析会产生 TB 级流量，因此只提供「小批量」入口。',
+      '注意：Komga 内置分析会读取压缩包内容，云盘挂载上会产生流量；这里的批量入口每次最多 50 本，可反复点击。',
       'Cost warning',
     ),
     missingPosters: d('fork.media.missing_posters', '缺失封面', 'Missing posters'),
     duplicateFiles: d('fork.media.duplicate_files', '重复文件', 'Duplicate files'),
+    duplicatePagesKnown: d('fork.media.duplicate_pages_known', '重复页面（已知）', 'Duplicate pages known'),
+    duplicatePagesUnknown: d('fork.media.duplicate_pages_unknown', '重复页面（未知）', 'Duplicate pages unknown'),
     single: d('fork.media.single', '单本', 'Single book'),
   },
 

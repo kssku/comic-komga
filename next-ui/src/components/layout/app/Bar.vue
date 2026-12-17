@@ -49,7 +49,6 @@
       <div class="d-flex align-center ga-2 pe-2">
         <LibrarySwitcher />
         <PipelineCapsule />
-        <TaskIndicator />
         <UserMenu />
       </div>
     </template>

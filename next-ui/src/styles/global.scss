@@ -60,6 +60,36 @@
     --k-radius-md: 8px;
     --k-radius-lg: 12px;
     --k-toolbar-gap: 8px;
+    --k-content-gap: 16px;
+    --k-section-gap: 24px;
+    --k-card-padding: 16px;
+    --k-page-padding: 16px;
+    --k-control-height-sm: 32px;
+    --k-control-height-md: 40px;
+}
+
+.k-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-content-gap);
+}
+
+.k-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-space-3);
+}
+
+.k-card {
+    padding: var(--k-card-padding);
+}
+
+.k-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--k-space-2);
 }
 
 .status-strip {

@@ -1,6 +1,7 @@
 <template>
   <v-empty-state
     :icon="icon"
+    :color="color"
     :title="title"
     :text="text"
   >
@@ -19,7 +20,8 @@ withDefaults(
     title: string
     text?: string
     icon?: string
+    color?: string
   }>(),
-  { icon: 'i-mdi:inbox-outline' },
+  { icon: 'i-mdi:inbox-outline', color: 'medium-emphasis' },
 )
 </script>

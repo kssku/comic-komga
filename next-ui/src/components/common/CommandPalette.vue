@@ -71,14 +71,20 @@ const bookResults = ref<Item[]>([])
 const { librariesRaw } = useUserLibraries()
 
 const pages: Item[] = [
-  { id: 'p-pipeline', title: '流水线总览', subtitle: '页面', icon: 'i-mdi:pipe', to: '/pipeline' },
-  { id: 'p-queue', title: '下载队列', subtitle: '页面', icon: 'i-mdi:download', to: '/download/queue' },
-  { id: 'p-search', title: '搜索下载', subtitle: '页面', icon: 'i-mdi:magnify', to: '/download/search' },
-  { id: 'p-settings', title: '运行参数', subtitle: '页面', icon: 'i-mdi:tune', to: '/download/settings' },
-  { id: 'p-metrics', title: '服务器指标', subtitle: '页面', icon: 'i-mdi:chart-line', to: '/server/metrics' },
-  { id: 'p-activity', title: '活动', subtitle: '页面', icon: 'i-mdi:history', to: '/server/activity' },
-  { id: 'p-analysis', title: '媒体分析', subtitle: '页面', icon: 'i-mdi:chart-donut', to: '/media/analysis' },
-  { id: 'p-history', title: '阅读历史', subtitle: '页面', icon: 'i-mdi:history', to: '/history' },
+  { id: 'p-history', title: '历史记录', subtitle: '内容', icon: 'i-mdi:history', to: '/history' },
+  { id: 'p-pipeline', title: '流水线总览', subtitle: '任务', icon: 'i-mdi:pipe', to: '/pipeline' },
+  { id: 'p-search', title: '搜索下载', subtitle: '任务', icon: 'i-mdi:magnify', to: '/download/search' },
+  { id: 'p-queue', title: '下载队列', subtitle: '任务', icon: 'i-mdi:download', to: '/download/queue' },
+  { id: 'p-settings', title: '下载设置', subtitle: '任务', icon: 'i-mdi:tune', to: '/download/settings' },
+  { id: 'p-import-books', title: '书籍导入', subtitle: '任务', icon: 'i-mdi:import', to: '/import/books' },
+  { id: 'p-import-readlist', title: '阅读列表导入', subtitle: '任务', icon: 'i-mdi:playlist-plus', to: '/import/readlist' },
+  { id: 'p-analysis', title: '媒体分析', subtitle: '维护', icon: 'i-mdi:chart-donut', to: '/media/analysis' },
+  { id: 'p-missing', title: '缺失封面', subtitle: '维护', icon: 'i-mdi:image-off', to: '/media/missing-posters' },
+  { id: 'p-dup-files', title: '重复文件', subtitle: '维护', icon: 'i-mdi:file-compare', to: '/media/duplicate-files' },
+  { id: 'p-dup-known', title: '重复页面（已知）', subtitle: '维护', icon: 'i-mdi:content-duplicate', to: '/media/duplicate-pages/known' },
+  { id: 'p-dup-unknown', title: '重复页面（未知）', subtitle: '维护', icon: 'i-mdi:content-duplicate', to: '/media/duplicate-pages/unknown' },
+  { id: 'p-metrics', title: '运行指标', subtitle: '系统', icon: 'i-mdi:chart-line', to: '/server/metrics' },
+  { id: 'p-activity', title: '登录活动', subtitle: '系统', icon: 'i-mdi:shield-account', to: '/server/activity' },
 ]
 
 const libItems = computed<Item[]>(() =>

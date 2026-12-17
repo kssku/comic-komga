@@ -294,6 +294,7 @@ export const forkMessages = {
     unknownFormat: d('fork.media.unknown_format', '未知格式', 'Unknown format'),
     countFailed: d('fork.media.count_failed', '部分统计获取失败，数字可能不完整', 'Counts failed'),
     retry: d('fork.media.retry', '重试', 'Retry'),
+    refresh: d('fork.media.refresh', '刷新', 'Refresh media analysis'),
     onDemand: d(
       'fork.media.on_demand',
       '媒体分析有两条路径：打开书时按需分析（读该压缩包，通常几秒），以及批处理（这里的按钮或流水线里的批量分析）。扫描阶段默认不读归档，所以新入库的书可能停留在「待分析」。',

@@ -27,5 +27,5 @@ const props = withDefaults(
   { size: 'small' },
 )
 
-const resolvedColor = computed(() => (props.tone === 'neutral' ? 'secondary' : props.tone))
+const resolvedColor = computed(() => (props.tone === 'neutral' ? 'grey' : props.tone))
 </script>

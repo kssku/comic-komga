@@ -11,7 +11,7 @@
         :loading="reloading"
         @click="reloadCounts"
       >
-        {{ $formatMessage(fork.media.retry) }}
+        {{ $formatMessage(fork.media.refresh) }}
       </AppButton>
     </PageHeader>
 

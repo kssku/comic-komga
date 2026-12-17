@@ -95,14 +95,14 @@ class NativeDownloadController(
     return mapOf("queued" to true, "bookId" to bookId)
   }
 
-  /** 入队：单行本（异步） */
+  /** 入队：作品（异步，统一按系列处理） */
   @PostMapping("/queue/{sourceId}/{comicId}")
   fun enqueue(
     @PathVariable sourceId: String,
     @PathVariable comicId: String,
     @RequestParam(required = false) chapterId: String?,
     @RequestParam(required = false) title: String?,
-  ): DownloadQueue.Job = queue.submit("oneshot", sourceId, comicId, chapterId, title)
+  ): DownloadQueue.Job = queue.submit("series", sourceId, comicId, null, title)
 
   /** 入队：系列本（异步） */
   @PostMapping("/queue-series/{sourceId}/{seriesId}")
@@ -134,7 +134,8 @@ class NativeDownloadController(
         skipped++
         return@forEach
       }
-      val kind = if (item["series"] == true) "series" else "oneshot"
+      // 统一系列模型：批量入队也全部按系列处理
+      val kind = "series"
       val title = item["name"]?.toString()
       runCatching { queue.submit(kind, sourceId, id, null, title) }
         .onSuccess { enqueued++ }

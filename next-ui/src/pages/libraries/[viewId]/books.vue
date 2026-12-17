@@ -173,7 +173,6 @@ const {
     'read',
     'tag',
     'unavailable',
-    'oneshot',
     'poster',
     'contributors',
     'notableEntities',

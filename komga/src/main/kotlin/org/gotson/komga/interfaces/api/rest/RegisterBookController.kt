@@ -147,9 +147,8 @@ class RegisterBookController(
     // 把读请求拖到 20 秒以上。冲突不是错误——它恰好证明书已经在了。
     try {
     transactionTemplate.executeWithoutResult {
-      // oneshots 布局：一个归档就是一个单行本，系列 = 该书自己（与扫描路径一致）。
-      // series 布局：一个目录 = 一个系列，卷 = 目录下的文件。
-      val isOneshot = filePath.toString().contains("/oneshots/")
+      // 统一系列模型（2026-12-17）：所有作品都按 series 布局登记，单话作品是一个含 1 本书的系列。
+      val isOneshot = false
       val seriesPath = if (isOneshot) filePath else filePath.parent
       // 与 Komga 自己的 directoryUrlFromPath 保持一致的构造方式（file:/…/），
       // 否则按 URL 查「已存在的系列」永远查不到，每登记一卷都会新开一个系列。
@@ -277,7 +276,8 @@ class RegisterBookController(
         val relPath = comicMetaRepository.relPathFor(filePath)
         if (site != null && relPath != null && !comicMetaWriter.existsPath(site, relPath)) {
           val book = bookRepository.findByIdOrNull(bookId)
-          val oneshot = filePath.toString().contains("/oneshots/")
+          // 统一系列模型：登记的书一律不再是 oneshot
+          val oneshot = false
           val workId =
             if (oneshot) filePath.nameWithoutExtension else filePath.parent?.fileName?.toString()
           val seq = if (oneshot) 1 else (book?.number ?: 0)

@@ -42,9 +42,7 @@ const emit = defineEmits<ItemCardEmits>()
 const bottomSheet = ref(false)
 
 const isRead = computed(() => series.booksCount === series.booksReadCount)
-const unreadCount = computed(() =>
-  series.oneshot ? undefined : series.booksUnreadCount + series.booksInProgressCount,
-)
+const unreadCount = computed(() => series.booksUnreadCount + series.booksInProgressCount)
 
 const { isAdmin } = useCurrentUser()
 const quickActionIcon = computed(() => (isAdmin.value ? 'i-mdi:pencil' : undefined))

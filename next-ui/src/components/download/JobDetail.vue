@@ -6,7 +6,7 @@
       </div>
       <div class="text-caption text-medium-emphasis mb-4">
         {{ job.sourceId }} ·
-        {{ job.kind === 'series' ? $formatMessage(fork.download.series) : $formatMessage(fork.download.singleBook) }}
+        {{ $formatMessage(fork.download.series) }}
         <span v-if="job.pages">
           · {{ job.pages }}
           {{

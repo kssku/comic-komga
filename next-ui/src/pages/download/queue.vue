@@ -96,7 +96,7 @@
         </div>
         <div class="text-caption text-medium-emphasis">
           {{ item.sourceId }} ·
-          {{ item.kind === 'series' ? $formatMessage(fork.download.series) : $formatMessage(fork.download.singleBook) }}
+          {{ $formatMessage(fork.download.series) }}
           <span v-if="item.pages">
             · {{ item.pages }}
             {{
@@ -215,7 +215,7 @@
         </div>
         <div class="text-caption text-medium-emphasis mt-1">
           {{ item.sourceId }} ·
-          {{ item.kind === 'series' ? $formatMessage(fork.download.series) : $formatMessage(fork.download.singleBook) }}
+          {{ $formatMessage(fork.download.series) }}
           <span v-if="item.pages">
             · {{ item.donePages || 0 }}/{{ item.pages }}
             {{

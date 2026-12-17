@@ -40,7 +40,7 @@ class PicaSource(
           "name" to n.path("title").asText(""),
           "image" to (PicaClient.imageUrl(n.path("thumb").path("fileServer").asText(""), n.path("thumb").path("path").asText("")) ?: ""),
           "category" to n.path("categories").joinToString("/") { it.asText() },
-          "isSeries" to false,
+          "isSeries" to true,
           // 权威字段：chineseTeam（汉化组）。有值 = 汉化；无值再排除生肉分类。
           "chineseTeam" to n.path("chineseTeam").asText(""),
           "chinese" to (

@@ -302,13 +302,12 @@ async function loadMore() {
 
 async function enqueue(doc: Doc) {
   const q = doc.name ? `?title=${encodeURIComponent(doc.name)}` : ''
-  const path = doc.isSeries
-    ? `${DOWNLOAD_API}/queue-series/${source.value}/${doc.id}${q}`
-    : `${DOWNLOAD_API}/queue/${source.value}/${doc.id}${q}`
+  // 统一系列模型：所有作品都按系列入队（单话作品 = 1 章系列）
+  const path = `${DOWNLOAD_API}/queue-series/${source.value}/${doc.id}${q}`
   try {
     await apiJson(path, { method: 'POST' })
     doc.queued = true
-    toast(intl.formatMessage(doc.isSeries ? fork.download.seriesEnqueued : fork.download.enqueued))
+    toast(intl.formatMessage(fork.download.seriesEnqueued))
   } catch {
     toast(intl.formatMessage(fork.download.enqueueFailed))
   }
@@ -328,7 +327,7 @@ async function enqueueSelected() {
       {
         method: 'POST',
         body: JSON.stringify({
-          items: picked.map((d) => ({ id: d.id, series: !!d.isSeries, name: d.name })),
+          items: picked.map((d) => ({ id: d.id, series: true, name: d.name })),
         }),
       },
     )

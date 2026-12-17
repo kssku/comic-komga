@@ -614,7 +614,7 @@ class DownloadQueue(
     fun ldt(name: String) = get(DSL.field(name), LocalDateTime::class.java)?.toInstant(java.time.ZoneOffset.UTC)
     return Job(
       id = s("id") ?: "",
-      kind = s("kind") ?: "oneshot",
+      kind = s("kind") ?: "series",
       sourceId = s("source_id") ?: "",
       targetId = s("target_id") ?: "",
       chapterId = s("chapter_id"),

@@ -199,7 +199,6 @@ const standardFilters = {
   age: SchemaSeriesAgeRatings,
   complete: SchemaIncludeExclude,
   unavailable: SchemaIncludeExclude,
-  oneshot: SchemaIncludeExclude,
   mediaStatus: SchemaFilterMediaStatus,
   profile: SchemaFilterMediaProfile,
   poster: SchemaFilterPoster,

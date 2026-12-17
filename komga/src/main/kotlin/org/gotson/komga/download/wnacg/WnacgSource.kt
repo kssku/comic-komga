@@ -38,7 +38,8 @@ class WnacgSource(
           "pages" to n.path("pages").asInt(0),
           "category" to n.path("category").asText(""),
           "time" to n.path("time").asText(""),
-          "isSeries" to (n.path("is_series").asInt(0) == 1),
+          // 统一系列模型：搜索结果一律按系列处理
+          "isSeries" to true,
           // 汉化判定：分类里的「／漢化」或标题/标签里的汉化字样
           "chinese" to isChinese(n.path("category").asText(""), n.path("title").asText("")),
         )

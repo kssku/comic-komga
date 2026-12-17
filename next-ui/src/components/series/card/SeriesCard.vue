@@ -106,15 +106,6 @@ const footer = computed<ItemCardLine>(() => {
     }
   }
 
-  if (series.value.oneshot) {
-    return {
-      text: intl.formatMessage({
-        description: 'Series card subtitle: oneshot',
-        defaultMessage: 'One-shot',
-        id: 'NKVL81',
-      }),
-    }
-  }
 
   return {
     text: intl.formatMessage(

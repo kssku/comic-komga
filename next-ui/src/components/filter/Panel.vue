@@ -17,10 +17,6 @@
     />
 
     <v-list class="py-0">
-      <FilterByOneShot
-        v-if="filters?.oneshot"
-        v-model="filters.oneshot.filter"
-      />
       <FilterByComplete
         v-if="filters?.complete"
         v-model="filters.complete.filter"

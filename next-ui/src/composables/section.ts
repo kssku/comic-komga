@@ -98,7 +98,6 @@ export function useOverviewSection(
             condition: {
               allOf: [
                 valuesToConditions(libIds, 'libraryId'),
-                { oneshot: { operator: 'isFalse' } },
               ].filter(Boolean) as SearchConditionSeries[],
             },
           },

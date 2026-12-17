@@ -62,8 +62,6 @@ export function filtersToConditions(filters: Ref<Partial<UnwrapRef<SupportedFilt
     conditions.push(
       schemaFilterIncludeExcludeToConditions(filters.value.unavailable.filter, 'deleted'),
     )
-  if (filters.value.oneshot)
-    conditions.push(schemaFilterIncludeExcludeToConditions(filters.value.oneshot.filter, 'oneShot'))
   if (filters.value.seriesStatus)
     conditions.push(valuesToConditions(filters.value.seriesStatus.filter.v, 'seriesStatus'))
   if (filters.value.read)

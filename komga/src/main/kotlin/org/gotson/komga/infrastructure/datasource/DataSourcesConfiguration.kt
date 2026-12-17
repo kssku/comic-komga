@@ -43,6 +43,8 @@ class DataSourcesConfiguration(
         // Flyway 初始化时需要并发拿连接（迁移 + 元数据），池子至少 3 条；
         // SQLite 那边 pool=1 是为写串行化，PG 不需要
         maximumPoolSize = (props.poolSize ?: props.maxPoolSize).coerceAtLeast(minPool)
+        // 2026-12-17：连接被借走超过 2 分钟就打印借用堆栈，定位偶发主库连接池耗尽
+        leakDetectionThreshold = 120_000
       },
     )
 

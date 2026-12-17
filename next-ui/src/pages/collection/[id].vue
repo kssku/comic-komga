@@ -194,7 +194,6 @@ const {
     'age',
     'complete',
     'unavailable',
-    'oneshot',
     'contributors',
     'notableEntities',
   ],

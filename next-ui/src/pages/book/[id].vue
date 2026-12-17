@@ -7,10 +7,6 @@
     <template #append>
       <!-- The relevant navigation will be displayed depending on browsing context -->
       <BookNavigation :book-id="bookId" />
-      <CollectionNavigation
-        v-if="book?.oneshot"
-        :series-id="book.seriesId"
-      />
     </template>
   </v-app-bar>
 
@@ -40,10 +36,7 @@
     <EmptyStateNetworkError v-else-if="error" />
 
     <template v-else-if="book">
-      <BookView
-        :book="book"
-        :one-shot-attributes="book.oneshot ? series?.metadata : undefined"
-      />
+      <BookView :book="book" />
     </template>
   </v-container>
 </template>
@@ -53,7 +46,6 @@ import { useQuery } from '@pinia/colada'
 import { bookDetailQuery } from '@/colada/books'
 import EmptyStateNetworkError from '@/components/EmptyStateNetworkError.vue'
 import BookView from '../../components/book/view/BookView.vue'
-import { seriesDetailQuery } from '@/colada/series'
 import { useBrowsingContextFromRouteQuery } from '@/composables/browsingContext'
 import { popBrowsingContext, pushBrowsingContext } from '@/functions/browsing-context'
 
@@ -68,19 +60,14 @@ const {
   ...bookDetailQuery({ bookId: bookId.value }),
 }))
 
-const { data: series } = useQuery(() => ({
-  ...seriesDetailQuery({ seriesId: book.value?.seriesId ?? '' }),
-  enabled: book.value && book.value.oneshot,
-}))
-
-// if the top context is a library, and if the book is not a oneshot, add the parent series as context
+// 统一系列模型：book 永远从属于系列，浏览上下文里补上父系列
 const { context } = useBrowsingContextFromRouteQuery()
 watch(
   [context, book],
   ([ctx, b]) => {
     if (ctx && b) {
       const { top } = popBrowsingContext(ctx)
-      if (top?.type === 'libraryView' && !b.oneshot) {
+      if (top?.type === 'libraryView') {
         context.value = pushBrowsingContext(ctx, { type: 'series', id: b.seriesId })
       }
     }

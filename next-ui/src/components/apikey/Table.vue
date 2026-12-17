@@ -80,6 +80,9 @@
 
 <script setup lang="ts">
 import { defineMessage, useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import AppButton from '@/components/common/AppButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { watchImmediate } from '@vueuse/core'
 import { type ApiKeyDto, komgaGetLatestAuthenticationActivityByUserId } from '@/generated/openapi'
 

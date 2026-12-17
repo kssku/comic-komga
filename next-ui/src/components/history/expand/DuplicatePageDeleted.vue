@@ -10,31 +10,31 @@
       >
         <tbody>
           <tr>
-            <th>Book file</th>
+            <th>{{ $formatMessage(fork.history.fieldBookFile) }}</th>
             <td style="overflow-wrap: anywhere">{{ event.properties.name }}</td>
           </tr>
         </tbody>
         <tbody>
           <tr>
-            <th>Page file name</th>
+            <th>{{ $formatMessage(fork.history.fieldPageFile) }}</th>
             <td style="overflow-wrap: anywhere">{{ event.properties['page file name'] }}</td>
           </tr>
         </tbody>
         <tbody>
           <tr>
-            <th>Page number</th>
+            <th>{{ $formatMessage(fork.history.fieldPageNumber) }}</th>
             <td>{{ event.properties['page number'] }}</td>
           </tr>
         </tbody>
         <tbody>
           <tr>
-            <th>Page file size</th>
+            <th>{{ $formatMessage(fork.history.fieldPageSize) }}</th>
             <td>{{ getFileSize(parseInt(event.properties['page file size'] || '')) }}</td>
           </tr>
         </tbody>
         <tbody>
           <tr>
-            <th>Page media type</th>
+            <th>{{ $formatMessage(fork.history.fieldMediaType) }}</th>
             <td>{{ event.properties['page media type'] }}</td>
           </tr>
         </tbody>
@@ -74,6 +74,7 @@
 import { pageHashKnownThumbnailUrl } from '@/api/images'
 import type { HistoricalEventDto } from '@/generated/openapi'
 import { getFileSize } from '@/functions/filesize'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 
 const { event } = defineProps<{
   event: HistoricalEventDto

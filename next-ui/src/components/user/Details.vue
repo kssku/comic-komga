@@ -1,5 +1,5 @@
 <template>
-  <v-card>
+  <v-card variant="outlined">
     <template #prepend>
       <v-avatar
         color="primary"

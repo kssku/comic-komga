@@ -10,39 +10,31 @@
   >
     <template #top>
       <v-toolbar flat>
-        <v-toolbar-title>
-          <v-icon
-            color="medium-emphasis"
-            icon="i-mdi:account-multiple"
-            size="x-small"
-            start
-          />
-          {{
-            $formatMessage({
-              description: 'Users table global header',
-              defaultMessage: 'Users',
-              id: 'c+hx0g',
-            })
-          }}
-        </v-toolbar-title>
-
-        <v-btn
-          class="me-2"
+        <v-spacer />
+        <AppButton
+          variant="primary"
           prepend-icon="i-mdi:plus"
-          rounded="lg"
-          :text="
+          :disabled="loading"
+          @click="emit('addUser')"
+          @mouseenter="emit('enterAddUser', $event.currentTarget)"
+        >
+          {{
             $formatMessage({
               description: 'Users table global header: add user button',
               defaultMessage: 'Add',
               id: 'X80giU',
             })
-          "
-          border
-          :disabled="loading"
-          @click="emit('addUser')"
-          @mouseenter="emit('enterAddUser', $event.currentTarget)"
-        />
+          }}
+        </AppButton>
       </v-toolbar>
+    </template>
+
+    <template #no-data>
+      <EmptyState
+        icon="i-mdi:account-multiple-outline"
+        :title="$formatMessage({ description: 'Users table: empty title', defaultMessage: '暂无用户', id: 'fork.users.empty.title' })"
+        :text="$formatMessage({ description: 'Users table: empty text', defaultMessage: '当前没有可显示的用户。', id: 'fork.users.empty.text' })"
+      />
     </template>
 
     <template #[`item.roles`]="{ value }">

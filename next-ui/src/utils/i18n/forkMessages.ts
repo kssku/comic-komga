@@ -321,6 +321,32 @@ export const forkMessages = {
     single: d('fork.media.single', '单本', 'Single book'),
   },
 
+  server: {
+    usersSubtitle: d('fork.server.users.subtitle', 'Komga 用户、角色与密码', 'Server users subtitle'),
+    activitySubtitle: d('fork.server.activity.subtitle', '查看所有用户的认证活动', 'Server activity subtitle'),
+    settingsSubtitle: d('fork.server.settings.subtitle', '服务器级设置与默认行为', 'Server settings subtitle'),
+    announcementsSubtitle: d('fork.server.announcements.subtitle', 'Komga 发布的公告与更新说明', 'Server announcements subtitle'),
+    updatesSubtitle: d('fork.server.updates.subtitle', 'Komga 版本检测与发布说明', 'Server updates subtitle'),
+    noActivityTitle: d('fork.server.activity.empty_title', '暂无登录活动', 'No authentication activity title'),
+    noActivityText: d('fork.server.activity.empty_text', '近期没有认证活动记录。', 'No authentication activity text'),
+  },
+
+  account: {
+    detailsSubtitle: d('fork.account.details.subtitle', '当前账号信息与密码设置', 'Account details subtitle'),
+    apiKeysSubtitle: d('fork.account.api_keys.subtitle', 'Kobo 同步与外部访问密钥', 'Account API keys subtitle'),
+    apiKeysEmptyTitle: d('fork.account.api_keys.empty_title', '暂无 API 密钥', 'No API keys title'),
+    apiKeysEmptyText: d('fork.account.api_keys.empty_text', '还没有创建 API 密钥。点击生成按钮创建第一个密钥。', 'No API keys text'),
+    activitySubtitle: d('fork.account.activity.subtitle', '我的认证活动记录', 'Account activity subtitle'),
+    uiSubtitle: d('fork.account.ui.subtitle', '账号 · 界面偏好', 'Account UI subtitle'),
+    uiTitle: d('fork.account.ui.title', '账号级界面设置尚未接入', 'Account UI planning title'),
+    uiText: d('fork.account.ui.text', '当前版本没有独立的账号级界面配置项；主题、布局与阅读偏好由现有界面与服务器设置控制。', 'Account UI planning text'),
+  },
+
+  importPage: {
+    booksSubtitle: d('fork.import.books.subtitle', '扫描目录并导入书籍', 'Import books subtitle'),
+    readlistSubtitle: d('fork.import.readlist.subtitle', '上传 ComicRack .cbl 文件并匹配书库', 'Import readlist subtitle'),
+  },
+
   metrics: {
     title: d('fork.metrics.title', '运行指标', 'Metrics page title'),
     subtitle: d('fork.metrics.subtitle', '服务器、JVM、书库与下载的实时采样', 'Metrics page subtitle'),

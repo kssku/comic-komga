@@ -10,48 +10,32 @@
   >
     <template #top>
       <v-toolbar flat>
-        <v-toolbar-title>
-          <v-icon
-            color="medium-emphasis"
-            icon="i-mdi:key-chain-variant"
-            size="x-small"
-            start
-          />
-          {{
-            $formatMessage({
-              description: 'API Key table global header',
-              defaultMessage: 'API Keys',
-              id: 'yDWzUi',
-            })
-          }}
-        </v-toolbar-title>
-
-        <v-btn
-          class="me-2"
+        <v-spacer />
+        <AppButton
+          variant="primary"
           prepend-icon="i-mdi:plus"
-          rounded="lg"
-          :text="
+          :disabled="loading"
+          @click="emit('addApiKey')"
+          @mouseenter="emit('enterAddApiKey', $event.currentTarget)"
+        >
+          {{
             $formatMessage({
               description: 'API Key table global header: generate API key button',
               defaultMessage: 'Generate',
               id: 'ROFRn4',
             })
-          "
-          border
-          :disabled="loading"
-          @click="emit('addApiKey')"
-          @mouseenter="emit('enterAddApiKey', $event.currentTarget)"
-        />
+          }}
+        </AppButton>
       </v-toolbar>
     </template>
 
-    <template #no-data>{{
-      $formatMessage({
-        description: 'API Key table: shown when table has no data',
-        defaultMessage: 'No API keys created yet',
-        id: 'WLwQG8',
-      })
-    }}</template>
+    <template #no-data>
+      <EmptyState
+        icon="i-mdi:key-chain-variant"
+        :title="$formatMessage(fork.account.apiKeysEmptyTitle)"
+        :text="$formatMessage(fork.account.apiKeysEmptyText)"
+      />
+    </template>
 
     <template #[`item.createdDate`]="{ value }">
       {{ $formatDate(value, { dateStyle: 'medium', timeStyle: 'short' }) }}

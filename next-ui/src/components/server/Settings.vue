@@ -11,7 +11,7 @@
       >
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for UI settings',
@@ -85,7 +85,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for posters',
@@ -164,7 +164,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for scan behaviour',
@@ -202,7 +202,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for tasks',
@@ -234,7 +234,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for remember me',
@@ -278,7 +278,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for HTTP server',
@@ -372,7 +372,7 @@
 
         <v-row>
           <v-col>
-            <div class="text-label-large">
+            <div class="text-title-medium">
               {{
                 $formatMessage({
                   description: 'Server settings: section header for Kobo Sync',

@@ -11,37 +11,14 @@
     mobile-breakpoint="md"
     @update:options="updateOptions"
   >
-    <template #top>
-      <v-toolbar flat>
-        <v-toolbar-title>
-          <v-icon
-            color="medium-emphasis"
-            icon="i-mdi:account-key"
-            size="x-small"
-            start
-          />
-          {{
-            $formatMessage({
-              description: 'Authentication Activity table global header',
-              defaultMessage: 'Authentication Activity',
-              id: 'LaMAsc',
-            })
-          }}
-        </v-toolbar-title>
-      </v-toolbar>
-    </template>
-
     <template #no-data>
       <EmptyStateNetworkError v-if="error" />
-      <template v-else>
-        {{
-          $formatMessage({
-            description: 'Authentication Activity table: shown when table has no data',
-            defaultMessage: 'No recent activity',
-            id: 'kGC6Gu',
-          })
-        }}
-      </template>
+      <EmptyState
+        v-else
+        icon="i-mdi:account-key"
+        :title="$formatMessage(fork.server.noActivityTitle)"
+        :text="$formatMessage(fork.server.noActivityText)"
+      />
     </template>
 
     <template #[`item.success`]="{ value }">
@@ -65,6 +42,8 @@
 
 <script setup lang="ts">
 import { useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { PageRequest, type VSortItem } from '@/types/PageRequest'
 import { useQuery } from '@pinia/colada'
 import { authenticationActivityQuery, myAuthenticationActivityQuery } from '@/colada/users'

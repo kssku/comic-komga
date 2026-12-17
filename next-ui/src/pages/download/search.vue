@@ -1,7 +1,13 @@
 <template>
-  <v-container fluid class="pa-0 pa-sm-4">
+  <v-container fluid class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.download.search)"
+      :subtitle="$formatMessage(fork.download.searchSubtitle)"
+      icon="i-mdi:magnify"
+    />
+
     <!-- 搜索条件：窄屏纵向堆叠，宽屏一行 -->
-    <v-card max-width="820px" class="mb-3 search-card">
+    <v-card max-width="820px" variant="outlined" class="search-card">
       <v-card-text class="pb-2">
         <v-row dense align="end">
           <v-col cols="12" sm="3" md="3">
@@ -29,9 +35,9 @@
             />
           </v-col>
           <v-col cols="12" sm="3" md="3">
-            <v-btn block color="primary" variant="flat" :loading="searching" @click="search">
+            <AppButton block variant="primary" size="default" :loading="searching" @click="search">
               {{ $formatMessage(fork.download.searchAction) }}
-            </v-btn>
+            </AppButton>
           </v-col>
           <v-col cols="12" class="d-flex align-center pt-1">
             <v-switch
@@ -75,24 +81,22 @@
       </span>
       <v-spacer />
       <template v-if="batchMode && docs.length">
-        <v-btn size="small" variant="text" @click="toggleSelectAll">
+        <AppButton variant="text" @click="toggleSelectAll">
           {{
             allSelected
               ? $formatMessage(fork.download.clearSelection)
               : $formatMessage(fork.download.selectAll)
           }}
-        </v-btn>
-        <v-btn
-          size="small"
-          color="primary"
-          variant="flat"
+        </AppButton>
+        <AppButton
+          variant="primary"
           class="ml-1"
           :disabled="!selected.length"
           :loading="batchEnqueueing"
           @click="enqueueSelected"
         >
           {{ enqueueSelectedLabel }}
-        </v-btn>
+        </AppButton>
       </template>
     </div>
 
@@ -104,7 +108,7 @@
     </v-row>
 
     <EmptyStateSearchNoResults v-else-if="!visibleDocs.length && searched" />
-    <v-empty-state
+    <EmptyState
       v-else-if="!visibleDocs.length"
       icon="i-mdi:magnify"
       :title="$formatMessage(fork.download.searchTitle)"
@@ -142,6 +146,9 @@ import { useIntl } from 'vue-intl'
 import { apiJson, DOWNLOAD_API, type Doc } from '@/composables/download'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import SearchResultCard from '@/components/download/SearchResultCard.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 
 const intl = useIntl()
 

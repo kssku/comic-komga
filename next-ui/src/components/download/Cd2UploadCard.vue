@@ -1,12 +1,13 @@
 <template>
-    <v-card max-width="820px" class="mt-4">
+    <v-card max-width="820px" variant="outlined">
       <v-card-text>
         <div class="d-flex align-center mb-4">
-          <div class="text-label-large">{{ $formatMessage(fork.download.cd2Title) }}</div>
+          <div class="text-title-medium">{{ $formatMessage(fork.download.cd2Title) }}</div>
           <v-spacer />
-          <v-chip size="small" :color="cd2Reachable ? 'success' : 'error'" variant="tonal">
-            {{ cd2Reachable ? $formatMessage(fork.download.cd2Online) : $formatMessage(fork.download.cd2Offline) }}
-          </v-chip>
+          <StatusChip
+            :tone="cd2Reachable ? 'success' : 'error'"
+            :label="cd2Reachable ? $formatMessage(fork.download.cd2Online) : $formatMessage(fork.download.cd2Offline)"
+          />
         </div>
 
         <div class="d-flex align-center ga-4 mb-4">
@@ -68,24 +69,22 @@
             {{ $formatMessage(fork.download.cd2Queue, { n: cd2Count, speed: speedText }) }}
           </span>
           <v-spacer />
-          <v-btn
-            size="small"
+          <AppButton
             variant="text"
             :loading="cd2Busy"
             :disabled="!cd2Reachable"
             @click="pauseUploads"
           >
             {{ $formatMessage(fork.download.cd2Pause) }}
-          </v-btn>
-          <v-btn
-            size="small"
+          </AppButton>
+          <AppButton
             variant="text"
             :loading="cd2Busy"
             :disabled="!cd2Reachable"
             @click="resumeUploads"
           >
             {{ $formatMessage(fork.download.cd2Resume) }}
-          </v-btn>
+          </AppButton>
         </div>
       </v-card-text>
     </v-card>
@@ -100,6 +99,8 @@ import { useIntl } from 'vue-intl'
 import { apiJson, DOWNLOAD_API } from '@/composables/download'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { usePolling } from '@/composables/usePolling'
+import StatusChip from '@/components/common/StatusChip.vue'
+import AppButton from '@/components/common/AppButton.vue'
 
 const intl = useIntl()
 const snackbar = ref(false)

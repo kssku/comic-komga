@@ -1,5 +1,12 @@
 <template>
   <v-container fluid class="pa-0 pa-sm-4 h-100 h-sm-auto">
+    <PageHeader
+      class="px-3 px-sm-0 pt-2 pt-sm-0 mb-2"
+      :title="$formatMessage(fork.download.queue)"
+      :subtitle="$formatMessage(fork.download.queueSubtitle)"
+      icon="i-mdi:download"
+    />
+
     <QueueSummary
       @detail="openDetail"
       @cancel="doCancel"
@@ -26,11 +33,6 @@
     >
       <template #top>
         <v-toolbar flat density="comfortable">
-          <v-toolbar-title class="text-subtitle-1">
-            <v-icon start icon="i-mdi:download" size="x-small" color="medium-emphasis" />
-            {{ $formatMessage(fork.download.queue) }}
-          </v-toolbar-title>
-
           <v-spacer />
           <v-btn-toggle
             v-model="stateFilter"
@@ -45,19 +47,16 @@
               {{ f.title }}
             </v-btn>
           </v-btn-toggle>
-          <v-btn
+          <AppButton
             v-if="selected.length"
-            size="small"
             variant="text"
             prepend-icon="i-mdi:refresh"
             @click="retrySelected"
           >
             {{ $formatMessage(fork.download.retry) }} {{ selected.length }}
-          </v-btn>
-          <v-btn
-            size="small"
-            variant="text"
-            :color="queueStats?.paused ? 'warning' : undefined"
+          </AppButton>
+          <AppButton
+            :variant="queueStats?.paused ? 'warning' : 'text'"
             :prepend-icon="queueStats?.paused ? 'i-mdi:play' : 'i-mdi:pause'"
             :loading="pauseBusy"
             @click="togglePause"
@@ -67,15 +66,15 @@
                 ? $formatMessage(fork.download.resumeQueue)
                 : $formatMessage(fork.download.pauseQueue)
             }}
-          </v-btn>
-          <v-btn size="small" variant="text" @click="confirmCleanup('Failed,Cancelled')">{{ $formatMessage(fork.download.clearFailed) }}</v-btn>
-          <v-btn size="small" variant="text" @click="confirmCleanup('Done')">{{ $formatMessage(fork.download.clearDone) }}</v-btn>
+          </AppButton>
+          <AppButton variant="text" @click="confirmCleanup('Failed,Cancelled')">{{ $formatMessage(fork.download.clearFailed) }}</AppButton>
+          <AppButton variant="text" @click="confirmCleanup('Done')">{{ $formatMessage(fork.download.clearDone) }}</AppButton>
           <v-btn size="small" variant="text" icon="i-mdi:refresh" @click="loadQueue" />
         </v-toolbar>
       </template>
 
       <template #no-data>
-        <v-empty-state
+        <EmptyState
           icon="i-mdi:download-off"
           :title="$formatMessage(fork.download.queueEmpty)"
           :text="$formatMessage(fork.download.queueEmptyHint)"
@@ -83,9 +82,10 @@
       </template>
 
       <template #[`item.state`]="{ item }">
-        <v-chip size="small" :color="stateColor(item.state)" variant="tonal">
-          {{ stateText(item.state) }}
-        </v-chip>
+        <StatusChip
+          :tone="downloadStateTone(item.state)"
+          :label="stateText(item.state)"
+        />
       </template>
 
       <template #[`item.title`]="{ item }">
@@ -169,10 +169,6 @@
     <!-- 移动端：表格在窄屏会挤成一团，改成卡片列表 -->
     <v-card v-else variant="flat">
       <v-toolbar flat density="comfortable">
-        <v-toolbar-title class="text-subtitle-1">
-          <v-icon start icon="i-mdi:download" size="x-small" color="medium-emphasis" />
-          {{ $formatMessage(fork.download.queue) }}
-        </v-toolbar-title>
         <v-spacer />
         <v-btn
           size="small"
@@ -194,7 +190,7 @@
         />
       </div>
 
-      <v-empty-state
+      <EmptyState
         v-if="!tableItems.length && !tableLoading"
         icon="i-mdi:download-off"
         :title="$formatMessage(fork.download.queueEmpty)"
@@ -208,9 +204,12 @@
         @click="openDetail(item)"
       >
         <div class="d-flex align-center ga-2">
-          <v-chip size="x-small" class="flex-shrink-0" :color="stateColor(item.state)" variant="tonal">
-            {{ stateText(item.state) }}
-          </v-chip>
+          <StatusChip
+            class="flex-shrink-0"
+            size="x-small"
+            :tone="downloadStateTone(item.state)"
+            :label="stateText(item.state)"
+          />
           <span class="text-body-2 mob-title">{{ item.title || item.targetId }}</span>
         </div>
         <div class="text-caption text-medium-emphasis mt-1">
@@ -260,12 +259,12 @@
 
     <v-dialog v-model="confirmOpen" max-width="420">
       <v-card>
-        <v-card-title class="text-subtitle-1">{{ $formatMessage(fork.download.confirmClear) }}</v-card-title>
+        <v-card-title class="text-title-medium">{{ $formatMessage(fork.download.confirmClear) }}</v-card-title>
         <v-card-text>{{ confirmText }}</v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" @click="confirmOpen = false">{{ $formatMessage(fork.download.cancel) }}</v-btn>
-          <v-btn color="error" variant="flat" @click="doCleanup">{{ $formatMessage(fork.download.clearFailed) }}</v-btn>
+          <AppButton variant="text" @click="confirmOpen = false">{{ $formatMessage(fork.download.cancel) }}</AppButton>
+          <AppButton variant="danger" @click="doCleanup">{{ $formatMessage(fork.download.clearFailed) }}</AppButton>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -331,12 +330,16 @@ import { useDisplay } from 'vuetify'
 import { useIntl } from 'vue-intl'
 import JobDetail from '@/components/download/JobDetail.vue'
 import QueueSummary from '@/components/download/QueueSummary.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatusChip from '@/components/common/StatusChip.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import { downloadStateTone } from '@/functions/status'
 import {
   apiJson,
   DOWNLOAD_API,
   durationText,
-  stateColor,
   truncate,
   useDownloadQueue,
   type Job,

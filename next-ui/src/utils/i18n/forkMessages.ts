@@ -86,6 +86,7 @@ export const forkMessages = {
     menu: d('fork.download.menu', '下载', 'Drawer menu: Download'),
     search: d('fork.download.search', '搜索下载', 'Download search page'),
     queue: d('fork.download.queue', '下载队列', 'Download queue page'),
+    queueSubtitle: d('fork.download.queue_subtitle', '下载任务、进度与失败重试', 'Download queue subtitle'),
     settings: d('fork.download.settings', '运行参数', 'Download settings page'),
 
     running: d('fork.download.running', '运行', 'Job state running'),
@@ -241,7 +242,9 @@ export const forkMessages = {
     noMore: d('fork.download.no_more', '没有更多了', 'No more results'),
 
     // 运行参数
-    settingsTitle: d('fork.download.settings_title', '运行参数', 'Download settings title'),
+    settingsTitle: d('fork.download.settings_title', '下载设置', 'Download settings title'),
+    settingsSubtitle: d('fork.download.settings_subtitle', '下载并发与 CD2 上传参数', 'Download settings subtitle'),
+    searchSubtitle: d('fork.download.search_subtitle', '按来源与关键词搜索，支持批量加入下载队列', 'Download search subtitle'),
     imageConcurrency: d('fork.download.image_concurrency', '图片并发', 'Image concurrency'),
     taskConcurrency: d('fork.download.task_concurrency', '任务并发', 'Task concurrency'),
     imageConcurrencyHint: d(

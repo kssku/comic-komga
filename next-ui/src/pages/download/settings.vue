@@ -1,16 +1,26 @@
 <template>
-  <v-container fluid class="pa-0 pa-sm-4">
-    <v-card max-width="820px">
+  <v-container fluid class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.download.settingsTitle)"
+      :subtitle="$formatMessage(fork.download.settingsSubtitle)"
+      icon="i-mdi:tune"
+    />
+
+    <v-card max-width="820px" variant="outlined">
       <v-card-text>
         <div class="d-flex align-center mb-4">
-          <div class="text-label-large">{{ $formatMessage(fork.download.concurrency) }}</div>
+          <div class="text-title-medium">{{ $formatMessage(fork.download.concurrency) }}</div>
           <v-spacer />
-          <v-chip v-if="dirty" size="small" color="warning" variant="flat" class="mr-2">
-            {{ $formatMessage(fork.download.pendingApply) }}
-          </v-chip>
-          <v-chip v-else-if="effectiveImages !== null" size="small" variant="tonal">
-            {{ $formatMessage(fork.download.effectiveNow, { images: effectiveImages, workers: effectiveWorkers }) }}
-          </v-chip>
+          <StatusChip
+            v-if="dirty"
+            tone="warning"
+            :label="$formatMessage(fork.download.pendingApply)"
+          />
+          <StatusChip
+            v-else-if="effectiveImages !== null"
+            tone="info"
+            :label="$formatMessage(fork.download.effectiveNow, { images: effectiveImages, workers: effectiveWorkers })"
+          />
         </div>
 
         <div class="d-flex align-center ga-4 mb-6">
@@ -66,18 +76,17 @@
             {{ $formatMessage(fork.download.hotReloadHint) }}
           </span>
           <v-spacer />
-          <v-btn
+          <AppButton
             variant="text"
-            size="small"
             :disabled="!dirty"
             :loading="applying"
             @click="applyNow"
           >
             {{ $formatMessage(fork.download.applyNow) }}
-          </v-btn>
-          <v-btn variant="text" size="small" color="warning" @click="confirmReset = true">
+          </AppButton>
+          <AppButton variant="warning" @click="confirmReset = true">
             {{ $formatMessage(fork.download.restoreDefault) }}
-          </v-btn>
+          </AppButton>
         </div>
       </v-card-text>
     </v-card>
@@ -87,18 +96,18 @@
     <!-- 恢复默认：会立刻改变正在跑的下载并发，先确认 -->
     <v-dialog v-model="confirmReset" max-width="420">
       <v-card>
-        <v-card-title class="text-body-large">{{ $formatMessage(fork.download.restoreDefault) }}</v-card-title>
+        <v-card-title class="text-title-medium">{{ $formatMessage(fork.download.restoreDefault) }}</v-card-title>
         <v-card-text class="text-body-2">
           {{ $formatMessage(fork.download.restoreConfirm, { images: defaultImages ?? 12, workers: defaultWorkers ?? 3 }) }}
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" @click="confirmReset = false">
+          <AppButton variant="text" @click="confirmReset = false">
             {{ $formatMessage(fork.download.cancel) }}
-          </v-btn>
-          <v-btn color="warning" variant="flat" @click="doReset">
+          </AppButton>
+          <AppButton variant="warning" @click="doReset">
             {{ $formatMessage(fork.download.confirm) }}
-          </v-btn>
+          </AppButton>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -112,6 +121,9 @@ import { computed, ref } from 'vue'
 import { useIntl } from 'vue-intl'
 import { useDownloadTuning } from '@/composables/download'
 import Cd2UploadCard from '@/components/download/Cd2UploadCard.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatusChip from '@/components/common/StatusChip.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 
 const intl = useIntl()

@@ -1,8 +1,10 @@
 <template>
-  <v-container
-    fluid
-    class="pa-0 pa-sm-4 h-100 h-sm-auto"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      title="API 密钥"
+      :subtitle="$formatMessage(fork.account.apiKeysSubtitle)"
+      icon="i-mdi:key-chain-variant"
+    />
     <EmptyStateNetworkError v-if="error" />
 
     <template v-else>
@@ -36,6 +38,8 @@ import { useApiKeys, useDeleteApiKey } from '@/colada/users'
 import { useDeleteSyncPoints } from '@/colada/syncpoints'
 import { useDisplay } from 'vuetify'
 import EmptyStateNetworkError from '@/components/EmptyStateNetworkError.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import type { ApiKeyDto } from '@/generated/openapi'
 
 const intl = useIntl()

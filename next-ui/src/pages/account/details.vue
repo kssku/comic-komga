@@ -1,24 +1,28 @@
 <template>
-  <v-container
-    fluid
-    class="pa-4"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      title="账号详情"
+      :subtitle="$formatMessage(fork.account.detailsSubtitle)"
+      icon="i-mdi:account-circle-outline"
+    />
     <EmptyStateNetworkError v-if="error" />
 
     <template v-else-if="currentUser">
       <UserDetails :user="currentUser">
         <template #actions>
-          <v-btn
-            :text="
+          <AppButton
+            variant="secondary"
+            @click="changePassword()"
+            @mouseenter="dialogConfirmEdit.activator = $event.currentTarget"
+          >
+            {{
               $formatMessage({
                 description: 'User details screen: change password button',
                 defaultMessage: 'Change password',
                 id: 'sGsWvI',
               })
-            "
-            @click="changePassword()"
-            @mouseenter="dialogConfirmEdit.activator = $event.currentTarget"
-          />
+            }}
+          </AppButton>
         </template>
       </UserDetails>
     </template>
@@ -35,6 +39,9 @@ import { useMessagesStore } from '@/stores/messages'
 import { useIntl } from 'vue-intl'
 import { useDisplay } from 'vuetify'
 import EmptyStateNetworkError from '@/components/EmptyStateNetworkError.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 
 const intl = useIntl()
 const display = useDisplay()

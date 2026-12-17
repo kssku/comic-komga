@@ -1,12 +1,6 @@
 <template>
   <v-list-item
-    :title="
-      $formatMessage({
-        description: 'Drawer menu for Libraries',
-        defaultMessage: 'Libraries',
-        id: 'eyYZUe',
-      })
-    "
+    :title="$formatMessage(fork.nav.libraries)"
     prepend-icon="i-mdi:bookshelf"
     to="/libraries/pinned"
   >
@@ -86,6 +80,7 @@
 
 <script setup lang="ts">
 import { useCurrentUser } from '@/colada/users'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { useCreateLibraryDialog } from '@/composables/library/useCreateLibraryDialog'
 import { useUserLibraries } from '@/composables/libraries'
 

@@ -3,13 +3,7 @@
     <template #activator="{ props, isOpen }">
       <v-list-item
         v-bind="props"
-        :title="
-          $formatMessage({
-            description: 'Drawer menu for Server',
-            defaultMessage: 'Server',
-            id: 'IpvWiZ',
-          })
-        "
+        :title="$formatMessage(fork.nav.server)"
       >
         <template #prepend>
           <v-badge
@@ -26,56 +20,26 @@
 
     <v-list-item
       to="/server/users"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Users',
-          defaultMessage: 'Users',
-          id: 'JGOfZq',
-        })
-      "
+      :title="$formatMessage(fork.nav.users)"
     />
 
     <v-list-item
       to="/server/activity"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Authentication Activity',
-          defaultMessage: '登录活动',
-            id: 'fork.server.login_activity',
-        })
-      "
+      :title="$formatMessage(fork.nav.loginActivity)"
     />
 
     <v-list-item
       to="/server/settings"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Settings',
-          defaultMessage: 'Settings',
-          id: 'HaWCi3',
-        })
-      "
+      :title="$formatMessage(fork.nav.serverSettings)"
     />
     <v-list-item
       to="/server/metrics"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Metrics',
-          defaultMessage: 'Metrics',
-          id: '2g7iOx',
-        })
-      "
+      :title="$formatMessage(fork.nav.metrics)"
     />
 
     <v-list-item
       to="/server/announcements"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Announcements',
-          defaultMessage: 'Announcements',
-          id: 'G7quju',
-        })
-      "
+      :title="$formatMessage(fork.nav.announcements)"
     >
       <template #append>
         <v-badge
@@ -89,13 +53,7 @@
 
     <v-list-item
       to="/server/updates"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Server > Updates',
-          defaultMessage: 'Updates',
-          id: 'lDnmZD',
-        })
-      "
+      :title="$formatMessage(fork.nav.updates)"
       ><template #append>
         <v-badge
           :model-value="!isLatestVersion"
@@ -110,6 +68,7 @@
 
 <script setup lang="ts">
 import { useAnnouncements } from '@/colada/announcements'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { useAppReleasesEnriched } from '@/composables/app-releases'
 
 const { unreadCount } = useAnnouncements()

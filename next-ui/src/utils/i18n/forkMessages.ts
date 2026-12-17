@@ -17,6 +17,42 @@ const d = (id: string, defaultMessage: string, description: string): Descriptor 
 })
 
 export const forkMessages = {
+  nav: {
+    sectionContent: d('fork.nav.section.content', '内容', 'Navigation section: content'),
+    sectionTasks: d('fork.nav.section.tasks', '任务', 'Navigation section: tasks'),
+    sectionMaintenance: d('fork.nav.section.maintenance', '维护', 'Navigation section: maintenance'),
+    sectionSystem: d('fork.nav.section.system', '系统', 'Navigation section: system'),
+
+    libraries: d('fork.nav.libraries', '书库', 'Navigation: libraries'),
+    history: d('fork.nav.history', '阅读历史', 'Navigation: reading history'),
+    pipeline: d('fork.nav.pipeline', '流水线总览', 'Navigation: pipeline overview'),
+
+    import: d('fork.nav.import', '导入', 'Navigation: import group'),
+    importBooks: d('fork.nav.import.books', '书籍导入', 'Navigation: import books'),
+    importReadList: d('fork.nav.import.readlist', '阅读列表导入', 'Navigation: import read list'),
+
+    download: d('fork.nav.download', '下载', 'Navigation: download group'),
+    search: d('fork.nav.download.search', '搜索下载', 'Navigation: search downloads'),
+    queue: d('fork.nav.download.queue', '下载队列', 'Navigation: download queue'),
+    downloadSettings: d('fork.nav.download.settings', '下载设置', 'Navigation: download settings'),
+
+    media: d('fork.nav.media', '媒体维护', 'Navigation: media maintenance group'),
+    mediaAnalysis: d('fork.nav.media.analysis', '媒体分析', 'Navigation: media analysis'),
+    missingPosters: d('fork.nav.media.missing_posters', '缺失封面', 'Navigation: missing posters'),
+    duplicateFiles: d('fork.nav.media.duplicate_files', '重复文件', 'Navigation: duplicate files'),
+    duplicatePagesKnown: d('fork.nav.media.duplicate_pages_known', '重复页面（已知）', 'Navigation: duplicate pages known'),
+    duplicatePagesUnknown: d('fork.nav.media.duplicate_pages_unknown', '重复页面（未知）', 'Navigation: duplicate pages unknown'),
+
+    server: d('fork.nav.server', '服务器', 'Navigation: server group'),
+    users: d('fork.nav.server.users', '用户管理', 'Navigation: users'),
+    loginActivity: d('fork.nav.server.login_activity', '登录活动', 'Navigation: login activity'),
+    serverSettings: d('fork.nav.server.settings', '系统设置', 'Navigation: server settings'),
+    metrics: d('fork.nav.server.metrics', '运行指标', 'Navigation: metrics'),
+    announcements: d('fork.nav.server.announcements', '系统公告', 'Navigation: announcements'),
+    updates: d('fork.nav.server.updates', '版本更新', 'Navigation: updates'),
+    classic: d('fork.nav.classic', '经典界面', 'Navigation: classic UI'),
+  },
+
   download: {
     menu: d('fork.download.menu', '下载', 'Drawer menu: Download'),
     search: d('fork.download.search', '搜索下载', 'Download search page'),

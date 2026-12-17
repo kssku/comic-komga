@@ -3,22 +3,26 @@
     <template #activator="{ props }">
       <v-list-item
         v-bind="props"
-        :title="$formatMessage({ description: 'fork.download.menu', defaultMessage: '下载', id: 'fork.download.menu' })"
+        :title="$formatMessage(fork.nav.download)"
         prepend-icon="i-mdi:download"
       />
     </template>
 
     <v-list-item
       to="/download/search"
-      :title="$formatMessage({ description: 'fork.download.search', defaultMessage: '搜索下载', id: 'fork.download.search' })"
+      :title="$formatMessage(fork.nav.search)"
     />
     <v-list-item
       to="/download/queue"
-      :title="$formatMessage({ description: 'fork.download.queue', defaultMessage: '下载队列', id: 'fork.download.queue' })"
+      :title="$formatMessage(fork.nav.queue)"
     />
     <v-list-item
       to="/download/settings"
-      :title="$formatMessage({ description: 'fork.download.settings', defaultMessage: '运行参数', id: 'fork.download.settings' })"
+      :title="$formatMessage(fork.nav.downloadSettings)"
     />
   </v-list-group>
 </template>
+
+<script setup lang="ts">
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+</script>

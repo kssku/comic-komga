@@ -3,37 +3,23 @@
     <template #activator="{ props }">
       <v-list-item
         v-bind="props"
-        :title="
-          $formatMessage({
-            description: 'Drawer menu for Import',
-            defaultMessage: 'Import',
-            id: 'N7+QXi',
-          })
-        "
+        :title="$formatMessage(fork.nav.import)"
         prepend-icon="i-mdi:import"
       />
     </template>
 
     <v-list-item
       to="/import/books"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Import > Books',
-          defaultMessage: 'Books',
-          id: 'fQIepD',
-        })
-      "
+      :title="$formatMessage(fork.nav.importBooks)"
     />
 
     <v-list-item
       to="/import/readlist"
-      :title="
-        $formatMessage({
-          description: 'Drawer menu for Import > Read List',
-          defaultMessage: 'Read List',
-          id: 'Y6VlM9',
-        })
-      "
+      :title="$formatMessage(fork.nav.importReadList)"
     />
   </v-list-group>
 </template>
+
+<script setup lang="ts">
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+</script>

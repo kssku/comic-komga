@@ -265,6 +265,8 @@ export const forkMessages = {
 
   media: {
     analysisTitle: d('fork.media.analysis_title', '媒体分析', 'Media analysis title'),
+    subtitle: d('fork.media.subtitle', '书库媒体状态与批量分析', 'Media analysis subtitle'),
+    overviewTitle: d('fork.media.overview_title', '媒体状态概览', 'Media overview title'),
     unknown: d('fork.media.unknown', '待分析', 'Media status unknown'),
     ready: d('fork.media.ready', '已分析', 'Media status ready'),
     error: d('fork.media.error', '分析失败', 'Media status error'),

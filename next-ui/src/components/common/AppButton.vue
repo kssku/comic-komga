@@ -21,6 +21,7 @@ const props = withDefaults(
 )
 
 const resolvedVariant = computed(() => {
+  if (props.variant === 'primary') return 'flat'
   if (props.variant === 'text') return 'text'
   return 'tonal'
 })

@@ -1,129 +1,131 @@
 <template>
-  <v-container class="pa-4">
+  <v-container class="pa-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.media.analysisTitle)"
+      :subtitle="$formatMessage(fork.media.subtitle)"
+      icon="i-mdi:chart-donut"
+    >
+      <AppButton
+        variant="secondary"
+        prepend-icon="i-mdi:refresh"
+        :loading="reloading"
+        @click="reloadCounts"
+      >
+        {{ $formatMessage(fork.media.retry) }}
+      </AppButton>
+    </PageHeader>
+
     <!-- 概览 -->
-    <v-card v-if="total !== undefined" class="mb-4">
-      <v-card-text>
-        <div class="d-flex align-center mb-2">
-          <span class="text-label-large">{{ $formatMessage(fork.media.analysisTitle) }}</span>
-          <v-spacer />
-          <span class="text-caption text-medium-emphasis">
-            {{ $formatMessage(fork.media.analyzedRatio, { ready: counts.READY ?? 0, total }) }}
-          </span>
-        </div>
-        <v-progress-linear
-          :model-value="analyzedPercent"
-          color="primary"
-          height="8"
-          rounded
-          class="mb-4"
-        />
-        <v-row dense>
-          <v-col v-for="row in rows" :key="row.status" cols="6" sm="3">
-            <v-card :variant="row.status === 'UNKNOWN' ? 'tonal' : 'outlined'" :to="row.link" class="h-100">
-              <v-card-item class="py-2">
-                <v-card-subtitle class="text-caption">{{ row.label }}</v-card-subtitle>
-                <v-card-title class="text-h6">
-                  {{ counts[row.status] ?? '…' }}
-                  <span v-if="total" class="text-caption text-medium-emphasis">
-                    {{ percentOf(counts[row.status]) }}
-                  </span>
-                </v-card-title>
-              </v-card-item>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-card-text>
+    <v-card v-if="total !== undefined" variant="outlined" class="k-card k-section">
+      <div class="d-flex flex-wrap align-center ga-2">
+        <div class="text-title-medium">{{ $formatMessage(fork.media.overviewTitle) }}</div>
+        <v-spacer />
+        <span class="text-caption text-medium-emphasis">
+          {{ $formatMessage(fork.media.analyzedRatio, { ready: counts.READY ?? 0, total }) }}
+        </span>
+      </div>
+      <v-progress-linear
+        :model-value="analyzedPercent"
+        color="primary"
+        height="8"
+        rounded
+      />
+      <v-row dense>
+        <v-col v-for="row in rows" :key="row.status" cols="6" sm="3">
+          <StatCard
+            :label="row.label"
+            :value="counts[row.status] ?? '…'"
+            :icon="row.icon"
+            :badge="percentText(counts[row.status]) || undefined"
+            :badge-tone="row.tone"
+            :to="row.link"
+          />
+        </v-col>
+      </v-row>
     </v-card>
 
     <!-- 策略说明 -->
-    <v-alert type="info" variant="tonal" class="mb-4">
-      <div class="text-body-2">
-        {{ $formatMessage(fork.media.onDemand) }}
-      </div>
-      <div class="text-caption text-medium-emphasis mt-2">
+    <InfoStrip>
+      <div>{{ $formatMessage(fork.media.onDemand) }}</div>
+      <div class="text-caption text-medium-emphasis mt-1">
         {{ $formatMessage(fork.media.costWarning) }}
       </div>
-    </v-alert>
+    </InfoStrip>
 
-    <v-alert v-if="countsError" type="warning" variant="tonal" density="compact" class="mb-4">
-      <div class="d-flex align-center">
-        <span class="text-body-2">{{ $formatMessage(fork.media.countFailed) }}</span>
-        <v-spacer />
-        <v-btn size="small" variant="text" :loading="reloading" @click="reloadCounts">{{ $formatMessage(fork.media.retry) }}</v-btn>
-      </div>
-    </v-alert>
+    <StatusStrip
+      v-if="countsError"
+      state="error"
+      :message="$formatMessage(fork.media.countFailed)"
+      :retry="reloadCounts"
+      :retry-label="$formatMessage(fork.media.retry)"
+    />
 
     <!-- 批量操作 -->
-    <v-card class="mb-4">
-      <v-card-text>
-        <div class="text-label-large mb-3">{{ $formatMessage(fork.media.batch) }}</div>
-        <div class="d-flex flex-wrap ga-3">
-          <v-btn
-            color="primary"
-            variant="flat"
-            prepend-icon="i-mdi:play"
-            :disabled="!counts.UNKNOWN"
-            :loading="running === 'UNKNOWN'"
-            @click="confirmBatch('UNKNOWN', intl.formatMessage(fork.media.unknown))"
-          >
-            {{ $formatMessage(fork.media.analyzeNext) }}
-          </v-btn>
-          <v-btn
-            variant="tonal"
-            prepend-icon="i-mdi:refresh"
-            :disabled="!counts.ERROR"
-            :loading="running === 'ERROR'"
-            @click="confirmBatch('ERROR', intl.formatMessage(fork.media.error))"
-          >
-            {{ $formatMessage(fork.media.retryFailed) }}
-          </v-btn>
-          <v-spacer />
-          <span class="text-caption text-medium-emphasis align-self-center">
-            {{ $formatMessage(fork.media.batchHint) }} · 内部任务队列 {{ analyzeTasks }}
-          </span>
-        </div>
-      </v-card-text>
+    <v-card variant="outlined" class="k-card k-section">
+      <div class="text-title-medium">{{ $formatMessage(fork.media.batch) }}</div>
+      <div class="d-flex flex-wrap align-center ga-3">
+        <AppButton
+          variant="primary"
+          prepend-icon="i-mdi:play"
+          :disabled="!counts.UNKNOWN"
+          :loading="running === 'UNKNOWN'"
+          @click="confirmBatch('UNKNOWN', intl.formatMessage(fork.media.unknown))"
+        >
+          {{ $formatMessage(fork.media.analyzeNext) }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          prepend-icon="i-mdi:refresh"
+          :disabled="!counts.ERROR"
+          :loading="running === 'ERROR'"
+          @click="confirmBatch('ERROR', intl.formatMessage(fork.media.error))"
+        >
+          {{ $formatMessage(fork.media.retryFailed) }}
+        </AppButton>
+        <v-spacer />
+        <span class="text-caption text-medium-emphasis">
+          {{ $formatMessage(fork.media.batchHint) }} · 内部任务队列 {{ analyzeTasks }}
+        </span>
+      </div>
     </v-card>
 
     <!-- 失败样本 -->
-    <v-card v-if="failedSamples.length" class="mb-4">
-      <v-card-text>
-        <div class="text-label-large mb-2">{{ $formatMessage(fork.media.recentFailures) }}</div>
-        <v-list density="compact" class="pa-0">
-          <v-list-item v-for="b in failedSamples" :key="b.id" :to="`/book/${b.id}`">
-            <v-list-item-title class="text-body-2">{{ b.name }}</v-list-item-title>
-            <v-list-item-subtitle class="text-caption">
-              {{ b.seriesTitle || $formatMessage(fork.media.single) }} ·
-              {{ b.media?.mediaProfile || $formatMessage(fork.media.unknownFormat) }}
-            </v-list-item-subtitle>
-          </v-list-item>
-        </v-list>
-      </v-card-text>
+    <v-card v-if="failedSamples.length" variant="outlined" class="k-card k-section">
+      <div class="text-title-medium">{{ $formatMessage(fork.media.recentFailures) }}</div>
+      <v-list density="compact" class="pa-0">
+        <v-list-item v-for="b in failedSamples" :key="b.id" :to="`/book/${b.id}`">
+          <v-list-item-title class="text-body-2">{{ b.name }}</v-list-item-title>
+          <v-list-item-subtitle class="text-caption">
+            {{ b.seriesTitle || $formatMessage(fork.media.single) }} ·
+            {{ b.media?.mediaProfile || $formatMessage(fork.media.unknownFormat) }}
+          </v-list-item-subtitle>
+        </v-list-item>
+      </v-list>
     </v-card>
 
     <!-- 相关页面 -->
-    <div class="d-flex flex-wrap ga-2">
-      <v-btn to="/media/missing-posters" variant="text" prepend-icon="i-mdi:image-off">
+    <div class="d-flex flex-wrap align-center ga-2">
+      <AppButton to="/media/missing-posters" variant="text" prepend-icon="i-mdi:image-off">
         {{ $formatMessage(fork.media.missingPosters) }}
-      </v-btn>
-      <v-btn to="/media/duplicate-files" variant="text" prepend-icon="i-mdi:file-multiple">
+      </AppButton>
+      <AppButton to="/media/duplicate-files" variant="text" prepend-icon="i-mdi:file-multiple">
         {{ $formatMessage(fork.media.duplicateFiles) }}
-      </v-btn>
-      <v-btn to="/pipeline" variant="text" prepend-icon="i-mdi:pipe">
+      </AppButton>
+      <AppButton to="/pipeline" variant="text" prepend-icon="i-mdi:pipe">
         流水线总览
-      </v-btn>
+      </AppButton>
     </div>
 
     <v-dialog v-model="dialog" max-width="480">
       <v-card>
-        <v-card-title class="text-subtitle-1">{{ $formatMessage(fork.media.confirmTitle) }}</v-card-title>
+        <v-card-title class="text-title-medium">{{ $formatMessage(fork.media.confirmTitle) }}</v-card-title>
         <v-card-text>
           {{ $formatMessage(fork.media.confirmBody, { label: dialogLabel }) }}
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" @click="dialog = false">{{ $formatMessage(fork.media.cancel) }}</v-btn>
-          <v-btn color="primary" variant="flat" :loading="running !== ''" @click="runBatch">{{ $formatMessage(fork.media.start) }}</v-btn>
+          <AppButton variant="text" @click="dialog = false">{{ $formatMessage(fork.media.cancel) }}</AppButton>
+          <AppButton variant="primary" :loading="running !== ''" @click="runBatch">{{ $formatMessage(fork.media.start) }}</AppButton>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -141,6 +143,12 @@ import { filterToQuery } from '@/functions/filter'
 import { enrichRouteQuery } from '@/functions/router'
 import { usePolling } from '@/composables/usePolling'
 import { useTaskQueueStore } from '@/stores/task-queue'
+import type { StatusTone } from '@/functions/status'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatCard from '@/components/common/StatCard.vue'
+import InfoStrip from '@/components/common/InfoStrip.vue'
+import StatusStrip from '@/components/common/StatusStrip.vue'
+import AppButton from '@/components/common/AppButton.vue'
 
 const intl = useIntl()
 const taskStore = useTaskQueueStore()
@@ -161,6 +169,13 @@ const dialogLabel = ref(intl.formatMessage(fork.media.unknown))
 const snackbar = ref(false)
 const snackbarText = ref('')
 
+const statusMeta: Record<Status, { tone: StatusTone; icon: string }> = {
+  UNKNOWN: { tone: 'warning', icon: 'i-mdi:help-circle-outline' },
+  READY: { tone: 'success', icon: 'i-mdi:check-circle-outline' },
+  ERROR: { tone: 'error', icon: 'i-mdi:alert-circle-outline' },
+  UNSUPPORTED: { tone: 'neutral', icon: 'i-mdi:file-alert-outline' },
+}
+
 const rows = statuses.map((status) => ({
   status,
   label: {
@@ -169,6 +184,7 @@ const rows = statuses.map((status) => ({
     ERROR: intl.formatMessage(fork.media.error),
     UNSUPPORTED: intl.formatMessage(fork.media.unsupported),
   }[status],
+  ...statusMeta[status],
   link: enrichRouteQuery(
     { name: '/libraries/[viewId]/books', params: { viewId: 'all' }, replace: true } as const,
     filterToQuery('mediaStatus', { v: [status], i: 'e' }),
@@ -180,9 +196,10 @@ const analyzedPercent = computed(() => {
   return Math.round(((counts.value.READY ?? 0) / total.value) * 100)
 })
 
-function percentOf(n: number | undefined) {
-  if (!n || !total.value) return ''
-  return `· ${((n / total.value) * 100).toFixed(1)}%`
+function percentText(n: number | undefined) {
+  if (total.value === undefined) return ''
+  if (!total.value) return '0%'
+  return `${(((n ?? 0) / total.value) * 100).toFixed(1)}%`
 }
 
 async function loadCounts() {

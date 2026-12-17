@@ -1,17 +1,19 @@
+import type { StatusTone } from '@/functions/status'
+
 export type HistoryCategory = {
   key: string
   label: string
   icon: string
-  color: string
+  tone: StatusTone
   types: string[]
 }
 
 export const HISTORY_CATEGORIES: HistoryCategory[] = [
-  { key: 'import', label: '导入', icon: 'i-mdi:import', color: 'primary', types: ['BookImported'] },
-  { key: 'convert', label: '转换', icon: 'i-mdi:archive-refresh', color: 'info', types: ['BookConverted'] },
-  { key: 'delete', label: '删除', icon: 'i-mdi:delete-outline', color: 'error', types: ['BookFileDeleted', 'SeriesFolderDeleted'] },
-  { key: 'cleanup', label: '清理', icon: 'i-mdi:broom', color: 'warning', types: ['DuplicatePageDeleted'] },
-  { key: 'other', label: '其他', icon: 'i-mdi:help-circle-outline', color: 'secondary', types: [] },
+  { key: 'import', label: '导入', icon: 'i-mdi:import', tone: 'primary', types: ['BookImported'] },
+  { key: 'convert', label: '转换', icon: 'i-mdi:archive-refresh', tone: 'info', types: ['BookConverted'] },
+  { key: 'delete', label: '删除', icon: 'i-mdi:delete-outline', tone: 'error', types: ['BookFileDeleted', 'SeriesFolderDeleted'] },
+  { key: 'cleanup', label: '清理', icon: 'i-mdi:broom', tone: 'warning', types: ['DuplicatePageDeleted'] },
+  { key: 'other', label: '其他', icon: 'i-mdi:help-circle-outline', tone: 'neutral', types: [] },
 ]
 
 export function historyCategory(type: string): HistoryCategory {

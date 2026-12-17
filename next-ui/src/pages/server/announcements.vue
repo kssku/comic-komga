@@ -1,5 +1,10 @@
 <template>
-  <v-container fluid>
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.announcements)"
+      :subtitle="$formatMessage(fork.server.announcementsSubtitle)"
+      icon="i-mdi:bullhorn-outline"
+    />
     <v-skeleton-loader
       v-if="isPending"
       type="heading, text, paragraph@3"
@@ -8,6 +13,12 @@
     <EmptyStateNetworkError v-else-if="error" />
 
     <template v-else-if="announcements">
+      <EmptyState
+        v-if="!announcements.items.length"
+        icon="i-mdi:bullhorn-outline"
+        :title="$formatMessage({ description: 'Announcements: empty title', defaultMessage: '暂无系统公告', id: 'fork.server.announcements.empty.title' })"
+        :text="$formatMessage({ description: 'Announcements: empty text', defaultMessage: '当前没有公告。', id: 'fork.server.announcements.empty.text' })"
+      />
       <div
         v-for="(item, index) in announcements.items"
         :key="index"
@@ -50,6 +61,9 @@
 <script lang="ts" setup>
 import { useAnnouncements, useMarkAnnouncementsRead } from '@/colada/announcements'
 import EmptyStateNetworkError from '@/components/EmptyStateNetworkError.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { defineMessage } from 'vue-intl'
 
 const { data: announcements, error, unreadCount, isPending } = useAnnouncements()

@@ -1,8 +1,10 @@
 <template>
-  <v-container
-    fluid
-    class="pa-0 pa-sm-4 h-100 h-sm-auto"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.users)"
+      :subtitle="$formatMessage(fork.server.usersSubtitle)"
+      icon="i-mdi:account-multiple"
+    />
     <EmptyStateNetworkError v-if="error" />
 
     <template v-else>
@@ -24,6 +26,8 @@
 
 <script lang="ts" setup>
 import { useLibraries } from '@/colada/libraries'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { commonMessages } from '@/utils/i18n/common-messages'
 import { storeToRefs } from 'pinia'
 import { type DialogResult, useDialogsStore } from '@/stores/dialogs'

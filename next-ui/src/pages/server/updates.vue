@@ -1,5 +1,12 @@
 <template>
-  <v-container fluid>
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.updates)"
+      :subtitle="$formatMessage(fork.server.updatesSubtitle)"
+      icon="i-mdi:update"
+    >
+      <v-chip v-if="currentVersion" variant="tonal" size="small">{{ currentVersion }}</v-chip>
+    </PageHeader>
     <v-skeleton-loader
       v-if="isLoading"
       type="heading, text, paragraph@3"
@@ -58,6 +65,8 @@
 
 <script lang="ts" setup>
 import EmptyStateNetworkError from '@/components/EmptyStateNetworkError.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { useAppReleasesEnriched } from '@/composables/app-releases'
 
 const {

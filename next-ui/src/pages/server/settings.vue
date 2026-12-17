@@ -1,8 +1,10 @@
 <template>
-  <v-container
-    fluid
-    class="pa-0 pa-sm-4"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.serverSettings)"
+      :subtitle="$formatMessage(fork.server.settingsSubtitle)"
+      icon="i-mdi:cog"
+    />
     <v-skeleton-loader
       v-if="isPending"
       type="article@6, button@2"
@@ -11,7 +13,7 @@
     <EmptyStateNetworkError v-else-if="error" />
 
     <template v-else-if="settings">
-      <v-card max-width="600px">
+      <v-card max-width="600px" variant="outlined">
         <v-card-text>
           <ServerSettings
             :settings="effectiveSettings"
@@ -26,6 +28,8 @@
 
 <script lang="ts" setup>
 import { useSettings, useUpdateSettings } from '@/colada/settings'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { commonMessages } from '@/utils/i18n/common-messages'
 
 import { useMessagesStore } from '@/stores/messages'

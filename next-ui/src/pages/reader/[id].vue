@@ -158,13 +158,61 @@
     </div>
 
     <template v-else>
-      <div v-if="settings.mode === 'scroll'" ref="scrollEl" class="rscroll" @click="onScrollAreaClick">
-        <div v-for="n in pageCount" :key="n" :ref="(el) => setPageEl(n, el)" :data-page="n" class="rpage">
-          <img v-if="!imgError[n]" :src="pageUrl(n)" class="rimg" :class="`rimg--${settings.fit}`" loading="lazy" decoding="async" alt="" @error="imgError[n] = true" />
-          <div v-else class="rbroken">
-            第 {{ n }} 页加载失败
-            <button type="button" class="rbtn-ghost" @click="retryPage(n)">重试</button>
+      <div v-if="settings.mode === 'scroll'" ref="scrollEl" class="rscroll" @click="onScrollAreaClick" @scroll.passive="onScroll">
+        <template v-for="(chapter, ci) in chapters" :key="chapter.book.id">
+          <div v-if="ci > 0" class="rchapter-head">
+            <span class="rchapter-num">第 {{ ci + 1 }} 章</span>
+            <span class="rchapter-title">{{ chapterTitle(chapter) }}</span>
           </div>
+          <div
+            v-for="n in chapter.pagesCount"
+            :key="`${chapter.book.id}:${n}`"
+            :ref="(el) => setPageEl(chapter.book.id, n, el)"
+            :data-page="n"
+            :data-page-key="feedKey(chapter.book.id, n)"
+            class="rpage"
+          >
+            <img
+              v-if="!feedImgError[feedKey(chapter.book.id, n)]"
+              :src="pageUrlFor(chapter.book.id, n)"
+              class="rimg"
+              :class="`rimg--${settings.fit}`"
+              loading="lazy"
+              decoding="async"
+              alt=""
+              @error="feedImgError[feedKey(chapter.book.id, n)] = true"
+            />
+            <div v-else class="rbroken">
+              第 {{ n }} 页加载失败
+              <button type="button" class="rbtn-ghost" @click="retryFeedPage(chapter.book.id, n)">重试</button>
+            </div>
+          </div>
+        </template>
+
+        <div class="rfeed-foot">
+          <template v-if="loadingNext">
+            <v-progress-circular indeterminate size="24" color="white" />
+            <span>正在加载下一章…</span>
+          </template>
+          <template v-else-if="nextError">
+            <span class="rfeed-error">{{ nextError }}</span>
+            <button type="button" class="rbtn-ghost" @click="loadNextChapter">重试</button>
+          </template>
+          <template v-else-if="nextBook">
+            <span class="rfeed-hint">下滑自动加载下一章</span>
+          </template>
+          <div v-else-if="siblingsLoaded" class="rend-card" role="status">
+            <div class="rend-title">已经看完，是否退出？</div>
+            <div class="rend-sub">已读到最后一章 · {{ title }}</div>
+            <div class="rend-actions">
+              <button type="button" class="rbtn-ghost rbtn-ghost--primary" @click.stop="exitReader">退出阅读</button>
+              <button type="button" class="rbtn-ghost" @click.stop="goBookDetail">返回书籍详情</button>
+              <button type="button" class="rbtn-ghost" @click.stop="scrollToTop">回到顶部</button>
+            </div>
+          </div>
+          <template v-else>
+            <v-progress-circular indeterminate size="24" color="white" />
+          </template>
         </div>
       </div>
       <div v-else class="rsingle" :class="{ 'rsingle--zoomed': zoom > 1 }" @wheel="onWheel" @touchstart="onTouchStart" @touchend="onTouchEnd" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
@@ -182,6 +230,18 @@
         <div class="rzone rzone--right" @click="clickNext" />
       </div>
     </template>
+
+    <div v-if="endPromptOpen && settings.mode !== 'scroll'" class="rend-overlay" @click.self="endPromptOpen = false">
+      <div class="rend-card" role="dialog" aria-modal="true" aria-label="阅读结束">
+        <div class="rend-title">已经看完，是否退出？</div>
+        <div class="rend-sub">已读到最后一页 · {{ title }}</div>
+        <div class="rend-actions">
+          <button type="button" class="rbtn-ghost rbtn-ghost--primary" @click.stop="exitReader">退出阅读</button>
+          <button type="button" class="rbtn-ghost" @click.stop="goBookDetail">返回书籍详情</button>
+          <button type="button" class="rbtn-ghost" @click.stop="endPromptOpen = false">继续停留</button>
+        </div>
+      </div>
+    </div>
 
     <div v-if="pageCount > 1" ref="progressEl" class="rprogress" :class="{ 'rprogress--on': seeking }" @pointerdown="onProgressDown" @pointermove="onProgressMove" @pointerup="onProgressUp" @pointercancel="onProgressUp">
       <div class="rprogress-track">
@@ -216,6 +276,11 @@ interface ReaderSettings {
   autoNext: boolean
 }
 
+interface FeedChapter {
+  book: BookInfo
+  pagesCount: number
+}
+
 const SETTINGS_KEY = 'komga.nextui.reader'
 
 const route = useRoute()
@@ -230,8 +295,16 @@ const error = ref('')
 const currentPage = ref(1)
 const barVisible = ref(true)
 const imgError = reactive<Record<number, boolean>>({})
+const feedImgError = reactive<Record<string, boolean>>({})
+const chapters = ref<FeedChapter[]>([])
+const activeChapterId = ref('')
+const loadingNext = ref(false)
+const nextError = ref('')
+const siblingsLoaded = ref(false)
+const endPromptOpen = ref(false)
+const completedChapters = new Set<string>()
 const scrollEl = ref<HTMLElement | null>(null)
-const pageEls = new Map<number, HTMLElement>()
+const pageEls = new Map<string, HTMLElement>()
 const isFullscreen = ref(false)
 const settingsOpen = ref(false)
 const thumbOpen = ref(false)
@@ -279,9 +352,24 @@ watch(
   { deep: true },
 )
 
-const title = computed(() => book.value?.metadata?.title || book.value?.name || '阅读')
+const currentChapter = computed(
+  () => chapters.value.find((chapter) => chapter.book.id === activeChapterId.value) ?? chapters.value[0],
+)
+const progressBookId = computed(() =>
+  settings.value.mode === 'scroll' ? activeChapterId.value || bookId.value : bookId.value,
+)
+const title = computed(() => {
+  if (settings.value.mode === 'scroll') {
+    const b = currentChapter.value?.book ?? book.value
+    return b?.metadata?.title || b?.name || '阅读'
+  }
+  return book.value?.metadata?.title || book.value?.name || '阅读'
+})
 const isEpub = computed(() => (book.value?.media?.mediaType ?? '').toLowerCase().includes('epub'))
-const pageCount = computed(() => book.value?.media?.pagesCount ?? 0)
+const pageCount = computed(() => {
+  if (settings.value.mode === 'scroll') return currentChapter.value?.pagesCount ?? 0
+  return book.value?.media?.pagesCount ?? 0
+})
 const classicUrl = computed(
   () => `${ApiBaseUrl.noSlash}/classic/book/${encodeURIComponent(bookId.value)}/read?incognito=${incognito.value}`,
 )
@@ -323,6 +411,36 @@ const imgStyle = computed(() => {
   return { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom.value})` }
 })
 
+watch(
+  () => settings.value.mode,
+  async (mode, prev) => {
+    if (mode !== 'scroll' && prev === 'scroll' && activeChapterId.value && activeChapterId.value !== bookId.value) {
+      const targetId = activeChapterId.value
+      const page = currentPage.value
+      const chapter = chapters.value.find((item) => item.book.id === targetId)
+      if (!incognito.value && chapter?.pagesCount) {
+        const body = page >= chapter.pagesCount ? { page, completed: true } : { page }
+        await apiJson(`/api/v1/books/${encodeURIComponent(targetId)}/read-progress`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+          keepalive: true,
+        }).catch(() => undefined)
+      }
+      void router.replace(`/reader/${encodeURIComponent(targetId)}${readerQuery()}`)
+      return
+    }
+    await nextTick()
+    if (mode === 'scroll') {
+      setupObserver()
+      scrollToPage(currentPage.value, false)
+    } else {
+      observer?.disconnect()
+      ratios.clear()
+      endPromptOpen.value = false
+    }
+  },
+)
+
 watch(currentPage, (v) => {
   zoom.value = 1
   pan.x = 0
@@ -334,13 +452,30 @@ watch(currentPage, (v) => {
   scheduleSave()
 })
 
-function pageUrl(n: number) {
-  return `/api/v1/books/${encodeURIComponent(bookId.value)}/pages/${n}`
+function feedKey(chapterId: string, n: number) {
+  return `${chapterId}:${n}`
 }
 
-function setPageEl(n: number, el: unknown) {
-  if (el instanceof HTMLElement) pageEls.set(n, el)
-  else pageEls.delete(n)
+function pageUrlFor(chapterId: string, n: number) {
+  return `/api/v1/books/${encodeURIComponent(chapterId)}/pages/${n}`
+}
+
+function pageUrl(n: number) {
+  return pageUrlFor(bookId.value, n)
+}
+
+function chapterTitle(chapter: FeedChapter) {
+  return chapter.book.metadata?.title || chapter.book.name || '未命名章节'
+}
+
+function setPageEl(chapterId: string, n: number, el: unknown) {
+  const key = feedKey(chapterId, n)
+  if (el instanceof HTMLElement) pageEls.set(key, el)
+  else pageEls.delete(key)
+}
+
+function retryFeedPage(chapterId: string, n: number) {
+  delete feedImgError[feedKey(chapterId, n)]
 }
 
 async function load() {
@@ -385,6 +520,10 @@ async function load() {
       }
     }
     book.value = d
+    chapters.value = [{ book: d, pagesCount: count }]
+    activeChapterId.value = d.id
+    nextError.value = ''
+    loadingNext.value = false
     const rp = d.readProgress
     let start = rp && !rp.completed ? Math.max(1, Math.min(rp.page ?? 1, Math.max(1, count))) : 1
     if (settings.value.mode === 'double') start = snapDoubleStart(start)
@@ -403,57 +542,138 @@ async function load() {
   }
 }
 
-async function loadSiblings() {
-  const bid = encodeURIComponent(bookId.value)
+async function fetchSibling(id: string, dir: 'next' | 'previous'): Promise<BookInfo | null> {
+  const bid = encodeURIComponent(id)
   // 在阅读列表里打开时按阅读列表顺序翻本，否则按同系列顺序
-  const nextUrl = readListId.value
-    ? `/api/v1/readlists/${encodeURIComponent(readListId.value)}/books/${bid}/next`
-    : `/api/v1/books/${bid}/next`
-  const prevUrl = readListId.value
-    ? `/api/v1/readlists/${encodeURIComponent(readListId.value)}/books/${bid}/previous`
-    : `/api/v1/books/${bid}/previous`
+  const url = readListId.value
+    ? `/api/v1/readlists/${encodeURIComponent(readListId.value)}/books/${bid}/${dir}`
+    : `/api/v1/books/${bid}/${dir}`
   try {
-    nextBook.value = await apiJson<BookInfo>(nextUrl)
+    return await apiJson<BookInfo>(url)
   } catch {
-    nextBook.value = null
+    return null
   }
+}
+
+async function loadSiblings() {
+  siblingsLoaded.value = false
   try {
-    prevBook.value = await apiJson<BookInfo>(prevUrl)
+    const [next, prev] = await Promise.all([
+      fetchSibling(bookId.value, 'next'),
+      fetchSibling(bookId.value, 'previous'),
+    ])
+    nextBook.value = next
+    prevBook.value = prev
+  } finally {
+    siblingsLoaded.value = true
+  }
+}
+
+async function loadNextChapter() {
+  if (loadingNext.value || !nextBook.value || settings.value.mode !== 'scroll') return
+  const candidate = nextBook.value
+  loadingNext.value = true
+  nextError.value = ''
+  try {
+    let info = candidate
+    if (!info.media?.pagesCount) {
+      info = await apiJson<BookInfo>(`/api/v1/books/${encodeURIComponent(info.id)}`)
+    }
+    let count = info.media?.pagesCount ?? 0
+    if (count === 0) {
+      try {
+        const pages = await apiJson<Array<{ number?: number }>>(
+          `/api/v1/books/${encodeURIComponent(info.id)}/pages`,
+        )
+        if (Array.isArray(pages) && pages.length > 0) {
+          count = pages.length
+          info.media = { ...(info.media ?? {}), pagesCount: count }
+        }
+      } catch {
+        /* 页面列表不可用 → 下方提示 */
+      }
+    }
+    if (count <= 0) {
+      nextError.value = '下一章没有可阅读的页面'
+      return
+    }
+    if (!chapters.value.some((chapter) => chapter.book.id === info.id)) {
+      chapters.value.push({ book: info, pagesCount: count })
+    }
+    await nextTick()
+    if (observer) {
+      const prefix = `${info.id}:`
+      for (const [key, el] of pageEls) {
+        if (key.startsWith(prefix)) observer.observe(el)
+      }
+    }
+    nextBook.value = await fetchSibling(info.id, 'next')
   } catch {
-    prevBook.value = null
+    nextError.value = '下一章加载失败，点击重试'
+  } finally {
+    loadingNext.value = false
   }
 }
 
 // ─── 滚动模式：IntersectionObserver 跟踪当前页 ───────────────────────────
 let observer: IntersectionObserver | null = null
-const ratios = new Map<number, number>()
+const ratios = new Map<string, number>()
+
+function scheduleCompleteChapter(id: string) {
+  if (incognito.value || completedChapters.has(id)) return
+  const chapter = chapters.value.find((item) => item.book.id === id)
+  if (!chapter?.pagesCount) return
+  completedChapters.add(id)
+  void apiJson(`/api/v1/books/${encodeURIComponent(id)}/read-progress`, {
+    method: 'PATCH',
+    body: JSON.stringify({ page: chapter.pagesCount, completed: true }),
+    keepalive: true,
+  }).catch(() => completedChapters.delete(id))
+}
 
 function setupObserver() {
   observer?.disconnect()
+  ratios.clear()
   if (!scrollEl.value) return
   observer = new IntersectionObserver(
     (entries) => {
       for (const en of entries) {
-        const n = Number((en.target as HTMLElement).dataset.page)
-        if (n) ratios.set(n, en.intersectionRatio)
+        const key = (en.target as HTMLElement).dataset.pageKey
+        if (!key) continue
+        if (en.intersectionRatio > 0) ratios.set(key, en.intersectionRatio)
+        else ratios.delete(key)
       }
-      let best = currentPage.value
+      let bestKey = ''
       let max = 0
-      for (const [n, r] of ratios) {
+      for (const [key, r] of ratios) {
         if (r > max) {
           max = r
-          best = n
+          bestKey = key
         }
       }
-      if (max > 0 && best !== currentPage.value) currentPage.value = best
+      if (max <= 0 || !bestKey) return
+      const sep = bestKey.indexOf(':')
+      const chapterId = bestKey.slice(0, sep)
+      const page = Number(bestKey.slice(sep + 1))
+      if (!chapterId || !page) return
+      if (chapterId !== activeChapterId.value) {
+        const prev = activeChapterId.value
+        activeChapterId.value = chapterId
+        currentPage.value = page
+        endPromptOpen.value = false
+        if (prev && prev !== chapterId) scheduleCompleteChapter(prev)
+        scheduleSave()
+      } else if (page !== currentPage.value) {
+        currentPage.value = page
+      }
     },
     { root: scrollEl.value, threshold: [0, 0.25, 0.5, 0.75, 1] },
   )
   for (const [, el] of pageEls) observer.observe(el)
 }
 
-function scrollToPage(n: number, smooth = true) {
-  const el = pageEls.get(n)
+function scrollToPage(n: number, smooth = true, chapterId = activeChapterId.value) {
+  const el = pageEls.get(feedKey(chapterId || bookId.value, n))
   if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
 }
 
@@ -553,11 +773,28 @@ function atScrollEnd() {
   return el.scrollTop + el.clientHeight >= el.scrollHeight - 4
 }
 
+function onScroll() {
+  if (settings.value.mode !== 'scroll' || !scrollEl.value) return
+  const el = scrollEl.value
+  // 接近尾部时预加载下一章（留 900px 缓冲），出错后不自动连环重试
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 900 && nextBook.value && !loadingNext.value && !nextError.value) {
+    void loadNextChapter()
+  }
+}
+
+function scrollToTop() {
+  scrollEl.value?.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 function goNext() {
   if (settings.value.mode === 'scroll') {
     if (scrollEl.value) {
       if (atScrollEnd()) {
-        maybeAutoNext()
+        if (nextBook.value) {
+          void loadNextChapter()
+          return
+        }
+        if (siblingsLoaded.value && !loadingNext.value) endPromptOpen.value = true
         return
       }
       scrollEl.value.scrollBy({ top: scrollEl.value.clientHeight * 0.9, behavior: 'smooth' })
@@ -583,8 +820,14 @@ function goPrev() {
 }
 
 function maybeAutoNext() {
-  if (currentPage.value >= pageCount.value && settings.value.autoNext && nextBook.value) {
-    goNextBook()
+  if (stepNext() === null) {
+    if (nextBook.value && settings.value.autoNext) {
+      goNextBook()
+      return
+    }
+    if (!nextBook.value && siblingsLoaded.value) {
+      endPromptOpen.value = true
+    }
   }
 }
 
@@ -705,14 +948,15 @@ async function saveProgress() {
   if (!dirty || incognito.value || !book.value || pageCount.value === 0) return
   dirty = false
   const page = currentPage.value
+  const targetBookId = progressBookId.value
   const body = page >= pageCount.value ? { page, completed: true } : { page }
   try {
-    await apiJson(`/api/v1/books/${encodeURIComponent(bookId.value)}/read-progress`, {
+    await apiJson(`/api/v1/books/${encodeURIComponent(targetBookId)}/read-progress`, {
       method: 'PATCH',
       body: JSON.stringify(body),
       keepalive: true,
     })
-    broadcastProgress(page)
+    broadcastProgress(targetBookId, page)
   } catch {
     // 断网/服务端异常：保留 dirty，5s 后重试（联网时也会立刻再试）
     dirty = true
@@ -783,9 +1027,9 @@ let channel: BroadcastChannel | null = null
 let remoteTimer: ReturnType<typeof setTimeout> | undefined
 const remotePage = ref<number | null>(null)
 
-function broadcastProgress(page: number) {
+function broadcastProgress(book: string, page: number) {
   try {
-    channel?.postMessage({ type: 'progress', bookId: bookId.value, page })
+    channel?.postMessage({ type: 'progress', bookId: book, page })
   } catch {
     /* 忽略 */
   }
@@ -796,7 +1040,7 @@ function setupChannel() {
   channel = new BroadcastChannel('komga-reader')
   channel.onmessage = (ev) => {
     const msg = ev.data as { type?: string; bookId?: string; page?: number }
-    if (msg?.type !== 'progress' || msg.bookId !== bookId.value) return
+    if (msg?.type !== 'progress' || msg.bookId !== progressBookId.value) return
     const p = Number(msg.page)
     if (!Number.isFinite(p) || p < 1 || p === currentPage.value) return
     remotePage.value = p
@@ -830,7 +1074,7 @@ async function toggleFullscreen() {
 function exitReader() {
   void saveProgress()
   if (window.history.length > 1) router.back()
-  else void router.push(`/book/${encodeURIComponent(bookId.value)}`)
+  else void router.push(`/book/${encodeURIComponent(progressBookId.value)}`)
 }
 
 function readerQuery(): string {
@@ -843,6 +1087,10 @@ function readerQuery(): string {
 
 async function goNextBook() {
   if (!nextBook.value) return
+  if (settings.value.mode === 'scroll') {
+    await loadNextChapter()
+    return
+  }
   await saveProgress()
   void router.replace(`/reader/${encodeURIComponent(nextBook.value.id)}${readerQuery()}`)
 }
@@ -854,7 +1102,7 @@ async function goPrevBook() {
 
 function goBookDetail() {
   void saveProgress()
-  void router.push(`/book/${encodeURIComponent(bookId.value)}`)
+  void router.push(`/book/${encodeURIComponent(progressBookId.value)}`)
 }
 
 // 轻提示（顶栏中间，自动消失）
@@ -871,7 +1119,15 @@ watch(bookId, async () => {
   observer?.disconnect()
   pageEls.clear()
   for (const k of Object.keys(imgError)) delete imgError[k]
+  for (const k of Object.keys(feedImgError)) delete feedImgError[k]
   ratios.clear()
+  chapters.value = []
+  activeChapterId.value = ''
+  loadingNext.value = false
+  nextError.value = ''
+  siblingsLoaded.value = false
+  endPromptOpen.value = false
+  completedChapters.clear()
   book.value = null
   error.value = ''
   currentPage.value = 1
@@ -896,8 +1152,10 @@ onMounted(() => {
   document.addEventListener('visibilitychange', flushOnHide)
   setupChannel()
   document.addEventListener('fullscreenchange', onFullscreenChange)
-  void load()
-  void loadSiblings()
+  void (async () => {
+    await load()
+    await loadSiblings()
+  })()
 })
 
 onBeforeUnmount(() => {
@@ -1034,9 +1292,38 @@ onBeforeUnmount(() => {
   font-size: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.rbtn-ghost { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: inherit; padding: 6px 14px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+.rbtn-ghost { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: inherit; padding: 6px 14px; border-radius: 999px; font-size: 12px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
 .rbtn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
+.rbtn-ghost--primary { background: #78baec; border-color: transparent; color: #08131f; font-weight: 600; }
+.rbtn-ghost--primary:hover { background: #9bcdf5; }
 .rbroken { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; color: rgba(255, 255, 255, 0.75); font-size: 12px; }
+.rchapter-head {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: fit-content; max-width: calc(100% - 32px); margin: 28px auto 14px; padding: 8px 14px;
+  border-radius: 999px; border: 1px solid var(--rb-border); background: rgba(255, 255, 255, 0.07);
+  color: var(--rb-dim); font-size: 12px;
+}
+.rchapter-num { color: #78baec; font-weight: 600; white-space: nowrap; }
+.rchapter-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
+.rfeed-foot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  min-height: 140px; padding: 48px 16px 88px; color: var(--rb-dim); font-size: 13px; text-align: center;
+}
+.rfeed-hint { letter-spacing: 0.02em; }
+.rfeed-error { color: #ffb4ab; }
+.rend-card {
+  width: min(460px, 100%); padding: 24px 20px; border-radius: 18px; text-align: center;
+  border: 1px solid var(--rb-border); background: rgba(20, 20, 24, 0.86);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); color: var(--rb-fg);
+}
+.rend-title { margin-bottom: 6px; font-size: 18px; font-weight: 600; line-height: 1.4; }
+.rend-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.6; color: var(--rb-dim); }
+.rend-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.rend-overlay {
+  position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(2px);
+}
+.rend-card .rbtn-ghost { min-height: 36px; padding: 8px 16px; }
 @media (max-width: 600px) {
   .rb-title { max-width: 26vw; }
   .rb-counter { display: none; }

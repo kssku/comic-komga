@@ -16,40 +16,23 @@
   >
     <template #top>
       <v-toolbar flat>
-        <v-toolbar-title>
-          <v-icon
-            color="medium-emphasis"
-            icon="i-mdi:content-copy"
-            size="x-small"
-            start
+        <v-spacer />
+        <v-chip-group
+          v-if="display.smAndUp.value"
+          v-model="filterSelect"
+          multiple
+          class="mx-2"
+        >
+          <v-chip
+            v-for="f in filterOptions"
+            :key="f.value"
+            :value="f.value"
+            :text="f.title"
+            filter
+            rounded
+            color="primary"
           />
-          {{
-            $formatMessage({
-              description: 'Known Duplicate Page Table global header',
-              defaultMessage: 'Known Duplicates',
-              id: 'I9ub/l',
-            })
-          }}
-        </v-toolbar-title>
-
-        <div v-if="display.smAndUp.value">
-          <v-spacer />
-          <v-chip-group
-            v-model="filterSelect"
-            multiple
-            class="mx-2"
-          >
-            <v-chip
-              v-for="f in filterOptions"
-              :key="f.value"
-              :value="f.value"
-              :text="f.title"
-              filter
-              rounded
-              color="primary"
-            />
-          </v-chip-group>
-        </div>
+        </v-chip-group>
       </v-toolbar>
 
       <v-select
@@ -67,15 +50,12 @@
 
     <template #no-data>
       <EmptyStateNetworkError v-if="error" />
-      <template v-else>
-        {{
-          $formatMessage({
-            description: 'Known Duplicate Page Table: shown when table has no data',
-            defaultMessage: 'No data found',
-            id: '+6YDzS',
-          })
-        }}
-      </template>
+      <EmptyState
+        v-else
+        icon="i-mdi:content-duplicate"
+        :title="$formatMessage(fork.media.duplicateKnownEmptyTitle)"
+        :text="$formatMessage(fork.media.duplicateEmptyText)"
+      />
     </template>
 
     <template #[`item.hash`]="{ value }">
@@ -197,6 +177,8 @@
 
 <script setup lang="ts">
 import { useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { PageRequest, type VSortItem } from '@/types/PageRequest'
 import { useMutation, useQuery } from '@pinia/colada'
 import { pageHashesKnownQuery } from '@/colada/page-hashes'

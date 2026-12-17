@@ -1,33 +1,24 @@
 <template>
-  <v-empty-state
-    icon="i-mdi:map-marker-path"
-    color="primary"
-    :title="
-      $formatMessage({
-        description: 'Missing posters: title',
-        defaultMessage: 'Missing posters has moved',
-        id: 'ZiTv+F',
-      })
-    "
-    :text="
-      $formatMessage({
-        description: 'Missing posters: text',
-        defaultMessage:
-          'Books with missing posters can now be filtered directly in the main library view.',
-        id: 'ELl0N9',
-      })
-    "
-  >
-    <template #actions>
-      <v-btn :to="link">View filtered books</v-btn>
-    </template>
-  </v-empty-state>
+  <v-container class="pa-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.media.missingPosters)"
+      :subtitle="$formatMessage(fork.media.missingPostersSubtitle)"
+      icon="i-mdi:image-off"
+    />
+    <div class="d-flex justify-center pa-8">
+      <v-progress-circular indeterminate color="primary" />
+    </div>
+  </v-container>
 </template>
 
 <script lang="ts" setup>
+import { useRouter } from 'vue-router'
 import { filterToQuery } from '@/functions/filter'
 import { enrichRouteQuery } from '@/functions/router'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import PageHeader from '@/components/common/PageHeader.vue'
 
+const router = useRouter()
 const route = {
   name: '/libraries/[viewId]/books',
   params: { viewId: 'all' },
@@ -38,6 +29,8 @@ const link = enrichRouteQuery(
   filterToQuery('poster', { v: [{ v: ['ANYTYPE', true], i: 'e' }] }),
   filterToQuery('mediaStatus', { v: ['READY'] }),
 )!
+
+void router.replace(link)
 </script>
 
 <route lang="yaml">

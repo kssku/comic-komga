@@ -22,25 +22,7 @@
   >
     <template #top>
       <v-toolbar flat>
-        <v-toolbar-title
-          v-if="display.smAndUp.value || (display.xs.value && selectedHashes.length == 0)"
-        >
-          <v-icon
-            color="medium-emphasis"
-            icon="i-mdi:content-copy"
-            size="x-small"
-            start
-          />
-          {{
-            $formatMessage({
-              description: 'Unknown Duplicate Page Table global header',
-              defaultMessage: 'Unknown Duplicates',
-              id: 'XuqK4C',
-            })
-          }}
-        </v-toolbar-title>
-
-        <v-spacer v-if="display.smAndUp.value || (display.xs.value && selectedHashes.length > 0)" />
+        <v-spacer />
         <v-btn
           v-if="selectedHashes.length > 0"
           variant="elevated"
@@ -76,15 +58,12 @@
 
     <template #no-data>
       <EmptyStateNetworkError v-if="error" />
-      <template v-else>
-        {{
-          $formatMessage({
-            description: 'Unknown Duplicate Page Table: shown when table has no data',
-            defaultMessage: 'No data found',
-            id: 'hPo41m',
-          })
-        }}
-      </template>
+      <EmptyState
+        v-else
+        icon="i-mdi:content-duplicate"
+        :title="$formatMessage(fork.media.duplicateUnknownEmptyTitle)"
+        :text="$formatMessage(fork.media.duplicateEmptyText)"
+      />
     </template>
 
     <template #[`item.hash`]="{ value }">
@@ -196,6 +175,8 @@
 
 <script setup lang="ts">
 import { useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import EmptyState from '@/components/common/EmptyState.vue'
 import { PageRequest, type VSortItem } from '@/types/PageRequest'
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
 import { pageHashesUnknownQuery, QUERY_KEYS_PAGE_HASHES } from '@/colada/page-hashes'

@@ -287,7 +287,18 @@ class SeriesLifecycle(
 
           Library.SeriesCover.LAST -> bookRepository.findLastIdInSeriesOrNull(seriesId)
         }
-      if (bookId != null) return bookLifecycle.getThumbnailBytes(bookId)?.bytes
+      if (bookId != null) {
+        bookLifecycle.getThumbnailBytes(bookId)?.bytes?.let { return it }
+      }
+      // 统一系列模型兜底：所选章节（默认 FIRST=第 1 话）没有封面，但系列里其他章节有封面时，
+      // 用第一个有封面的章节顶上，避免出现「章节有封面，但系列/漫画卡片没有封面」。
+      val fallback =
+        bookRepository.findAllBySeriesId(seriesId)
+          .asSequence()
+          .filter { it.id != bookId && it.deletedDate == null }
+          .sortedBy { it.number }
+          .firstNotNullOfOrNull { bookLifecycle.getThumbnailBytes(it.id)?.bytes }
+      if (fallback != null) return fallback
     }
 
     return null

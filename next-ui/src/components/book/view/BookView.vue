@@ -65,7 +65,7 @@ tio
             <ContainerChip :containers="containedIn" />
           </div>
 
-          <v-row v-if="!book.oneshot">
+          <v-row v-if="!book.oneshot && book.seriesTitle !== book.metadata.title">
             <v-col>
               <RouterLink
                 :to="{
@@ -81,7 +81,19 @@ tio
 
           <v-row density="compact">
             <v-col>
-              <div class="text-headline-small">{{ book.metadata.title }}</div>
+              <div class="text-headline-small">
+                <RouterLink
+                  v-if="!book.oneshot && book.seriesTitle === book.metadata.title"
+                  :to="{
+                    name: '/series/[id]',
+                    params: { id: book.seriesId },
+                    query: contextFilteredParam,
+                  }"
+                  class="link-underline"
+                  >{{ book.metadata.title }}</RouterLink
+                >
+                <template v-else>{{ book.metadata.title }}</template>
+              </div>
             </v-col>
           </v-row>
 

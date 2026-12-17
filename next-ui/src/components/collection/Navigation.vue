@@ -116,6 +116,8 @@ const { data: siblings, isPending: siblingsLoading } = useQuery(() => ({
     },
     pageRequest: PageRequest.Unpaged(sort.value),
   }),
+  // 不在合集上下文里时不要发请求（否则 collection.id 为空，后端 400）
+  enabled: top.value?.type === 'collection',
 }))
 
 const previous = computed(() =>

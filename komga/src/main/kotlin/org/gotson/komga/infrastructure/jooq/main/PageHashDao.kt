@@ -52,10 +52,17 @@ class PageHashDao(
   private val sortsUnknown =
     mapOf(
       "hash" to p.FILE_HASH,
-      "fileSize" to p.FILE_SIZE,
-      "size" to p.FILE_SIZE,
+      "fileSize" to DSL.min(p.FILE_SIZE),
+      "size" to DSL.min(p.FILE_SIZE),
       "matchCount" to DSL.field("count"),
       "totalSize" to DSL.field("totalSize"),
+    )
+
+  private val sortsMatches =
+    mapOf(
+      "hash" to p.FILE_HASH,
+      "fileSize" to p.FILE_SIZE,
+      "size" to p.FILE_SIZE,
       "url" to b.URL,
       "bookId" to b.ID,
       "pageNumber" to p.NUMBER,
@@ -102,13 +109,14 @@ class PageHashDao(
 
   override fun findAllUnknown(pageable: Pageable): Page<PageHashUnknown> {
     val bookCount = DSL.count(p.BOOK_ID)
+    val fileSize = DSL.min(p.FILE_SIZE)
     val query =
       dslRO
         .select(
           p.FILE_HASH,
-          p.FILE_SIZE,
+          fileSize,
           bookCount.`as`("count"),
-          (bookCount * p.FILE_SIZE).`as`("totalSize"),
+          (bookCount * fileSize).`as`("totalSize"),
         ).from(p)
         .where(p.FILE_HASH.ne(""))
         .and(
@@ -152,7 +160,7 @@ class PageHashDao(
         .on(p.BOOK_ID.eq(b.ID))
         .where(p.FILE_HASH.eq(pageHash))
 
-    val orderBy = pageable.sort.toOrderBy(sortsUnknown)
+    val orderBy = pageable.sort.toOrderBy(sortsMatches)
 
     val count = if (pageable.isUnpaged) null else dslRO.fetchCount(query)
 

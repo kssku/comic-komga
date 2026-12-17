@@ -50,6 +50,7 @@ export const useDownloadStore = defineStore('download', () => {
   const avgBookBytes = ref(30 * 1048576)
   const stale = ref(false)
   const lastSuccessAt = ref<number | null>(null)
+  const initialLoaded = ref(false)
   const uploadStatus = ref<UploadStatus>({ counts: {}, pending: [] })
   const queueStats = ref<QueueStats | null>(null)
   const speeds = ref<Record<string, number>>({})
@@ -248,6 +249,7 @@ export const useDownloadStore = defineStore('download', () => {
         }
         await Promise.all(tasks)
       } finally {
+        initialLoaded.value = true
         running = false
       }
     }
@@ -291,6 +293,7 @@ export const useDownloadStore = defineStore('download', () => {
     remainingText,
     stale,
     lastSuccessAt,
+    initialLoaded,
     loadQueue,
     loadOverview,
     retry,

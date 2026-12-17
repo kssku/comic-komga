@@ -43,6 +43,7 @@ export function useDownloadQueue(pollMs = 5000) {
     remainingText: refs.remainingText,
     stale: refs.stale,
     lastSuccessAt: refs.lastSuccessAt,
+    initialLoaded: refs.initialLoaded,
     loadQueue: store.loadQueue,
     retry: store.retry,
     retryMany: store.retryMany,

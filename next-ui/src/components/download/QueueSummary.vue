@@ -1,5 +1,24 @@
 <template>
-  <div>
+  <div class="queue-summary">
+    <template v-if="!initialLoaded">
+      <v-card class="mb-2 queue-skeleton-card" height="84" aria-hidden="true">
+        <v-skeleton-loader type="list-item-three-line" />
+      </v-card>
+      <v-card class="mb-2 queue-skeleton-card" height="32" aria-hidden="true">
+        <v-skeleton-loader type="list-item" />
+      </v-card>
+      <v-card class="mb-2 queue-skeleton-card" height="48" aria-hidden="true">
+        <v-skeleton-loader type="list-item-two-line" />
+      </v-card>
+      <v-card class="mb-2 queue-skeleton-card" height="64" aria-hidden="true">
+        <v-skeleton-loader type="list-item-three-line" />
+      </v-card>
+      <v-card class="queue-skeleton-card" height="32" aria-hidden="true">
+        <v-skeleton-loader type="list-item" />
+      </v-card>
+    </template>
+
+    <template v-else>
     <v-alert
       v-if="stale"
       type="warning"
@@ -180,7 +199,7 @@
         </span>
       </v-card-text>
     </v-card>
-
+    </template>
   </div>
 </template>
 
@@ -196,7 +215,7 @@ const emit = defineEmits<{
 }>()
 
 const intl = useIntl()
-const { jobs, speeds, byteSpeeds, stale, lastSuccessAt, uploadStatus, queueStats, integrityStatus, retryByKind } =
+const { jobs, speeds, byteSpeeds, stale, lastSuccessAt, initialLoaded, uploadStatus, queueStats, integrityStatus, retryByKind } =
   useDownloadQueue()
 
 const runningJobs = computed(() => jobs.value.filter((j) => j.state === 'Running'))
@@ -278,6 +297,16 @@ function cancel(job: Job) {
 </script>
 
 <style scoped>
+.queue-summary {
+  min-height: 296px;
+}
+.queue-skeleton-card {
+  overflow: hidden;
+}
+.queue-skeleton-card :deep(.v-skeleton-loader) {
+  height: 100%;
+  padding: 8px 12px;
+}
 .running-card {
   min-width: 240px;
   flex: 1 1 240px;

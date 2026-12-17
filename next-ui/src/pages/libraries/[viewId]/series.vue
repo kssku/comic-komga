@@ -113,11 +113,12 @@
     :page-count="pageCount"
     @load-next-page="loadNextPage()"
   >
-    <template #default="{ item, isSelected, preSelect, toggleSelect }">
+    <template #default="{ item, index, isSelected, preSelect, toggleSelect }">
       <SeriesCard
         v-if="presentationModeEffective === 'grid'"
         :stretch-poster="appStore.stretchPoster"
         :series="item as unknown as SeriesDto"
+        :eager="index < 8"
         :selected="isSelected"
         :pre-select="preSelect"
         :width="display.xs.value ? 'auto' : appStore.gridCardWidth"
@@ -129,6 +130,7 @@
         v-else-if="presentationModeEffective === 'list'"
         :stretch-poster="appStore.stretchPoster"
         :series="item as unknown as SeriesDto"
+        :eager="index < 8"
         :selected="isSelected"
         :pre-select="preSelect"
         :width="appStore.gridCardWidth"

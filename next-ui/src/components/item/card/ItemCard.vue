@@ -19,6 +19,7 @@
           :cover="stretchPoster"
           :position="stretchPoster ? 'top ' : undefined"
           :src="posterUrl"
+          :eager="eager"
           lazy-src="@/assets/cover.svg"
           aspect-ratio="0.7071"
           :class="{ normal: true, inset: selected }"
@@ -205,6 +206,7 @@ const router = useRouter()
 
 const {
   stretchPoster,
+  eager = false,
   width = 150,
   disableSelection = false,
   selected = false,

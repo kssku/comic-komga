@@ -27,6 +27,10 @@ export type ItemCardProps = {
    */
   stretchPoster?: boolean
   /**
+   * Load the poster immediately with high priority. Used for the first screen cards.
+   */
+  eager?: boolean
+  /**
    * The active sorts in the parent view. Can be used to adjust the card subtitle.
    */
   sortActive?: Sort[]

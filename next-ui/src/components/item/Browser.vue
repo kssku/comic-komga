@@ -17,6 +17,7 @@
           >
             <slot
               :item="item.raw"
+              :index="idx"
               :is-selected="isSelected(item)"
               :pre-select="selectionStore.isNotEmpty"
               :toggle-select="(event: MouseEvent) => toggleSelect(item, idx, event)"

@@ -40,8 +40,8 @@
       :title="
         $formatMessage({
           description: 'Drawer menu for Server > Authentication Activity',
-          defaultMessage: 'Activity',
-          id: 'm9tuzy',
+          defaultMessage: '登录活动',
+            id: 'fork.server.login_activity',
         })
       "
     />

@@ -57,6 +57,17 @@
             </div>
             <div class="text-headline-small">{{ stage.headline }}</div>
             <div class="text-body-small text-medium-emphasis">{{ stage.detail }}</div>
+            <v-btn
+              v-if="stage.retry && stage.retryCount > 0"
+              size="small"
+              variant="tonal"
+              color="warning"
+              class="align-self-start"
+              :loading="retrying === stage.retry"
+              @click.stop="retryFailed(stage.retry)"
+            >
+              重试失败 {{ stage.retryCount }}
+            </v-btn>
           </v-card>
         </v-col>
       </v-row>
@@ -74,18 +85,38 @@
         <div v-else class="text-body-small text-medium-emphasis">当前没有运行中的内部任务</div>
       </v-card>
     </template>
+
+    <v-snackbar v-model="snackbar" :timeout="3000">{{ snackbarText }}</v-snackbar>
   </v-container>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { usePipelineSummary } from '@/composables/pipeline'
 import { usePolling } from '@/composables/usePolling'
 import StatusStrip from '@/components/common/StatusStrip.vue'
 import SkeletonGrid from '@/components/common/SkeletonGrid.vue'
 import { taskNameMessage } from '@/utils/i18n/enum/task'
+import { apiJson } from '@/functions/api'
 
 const { summary, loading, error, stale, lastSuccessAt, load } = usePipelineSummary()
+const retrying = ref('')
+const snackbar = ref(false)
+const snackbarText = ref('')
+
+async function retryFailed(kind: string) {
+  retrying.value = kind
+  try {
+    const r = await apiJson<{ requeued: number }>(`/api/v1/pipeline/${kind}/retry-failed`, { method: 'POST' })
+    snackbarText.value = `已重新排队 ${r.requeued} 条`
+    await load()
+  } catch {
+    snackbarText.value = '重试提交失败'
+  } finally {
+    retrying.value = ''
+    snackbar.value = true
+  }
+}
 usePolling(load, { interval: 10000, hiddenInterval: 60000, immediate: false })
 
 const stripState = computed(() => {
@@ -181,6 +212,8 @@ const stages = computed(() => {
       badge: (cover.claimed ?? 0) > 0 ? '运行中' : (cover.new ?? 0) > 0 ? '待处理' : (cover.failed ?? 0) > 0 ? '有失败' : '完成',
       color: (cover.claimed ?? 0) > 0 ? 'primary' : (cover.failed ?? 0) > 0 ? 'warning' : (cover.new ?? 0) > 0 ? 'warning' : 'success',
       to: undefined,
+      retry: 'cover',
+      retryCount: cover.failed ?? 0,
     },
     {
       key: 'tag',
@@ -191,6 +224,8 @@ const stages = computed(() => {
       badge: (tag.new ?? 0) > 0 ? '待处理' : (tag.failed ?? 0) > 0 ? '有失败' : '完成',
       color: (tag.failed ?? 0) > 0 ? 'warning' : (tag.new ?? 0) > 0 ? 'warning' : 'success',
       to: undefined,
+      retry: 'tag',
+      retryCount: tag.failed ?? 0,
     },
     {
       key: 'migration',

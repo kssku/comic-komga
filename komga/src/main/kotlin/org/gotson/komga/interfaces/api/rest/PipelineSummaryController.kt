@@ -7,6 +7,10 @@ import org.gotson.komga.application.tasks.TasksRepository
 import org.gotson.komga.download.DownloadQueue
 import org.jooq.DSLContext
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.HttpStatus
+import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -61,6 +65,22 @@ class PipelineSummaryController(
       )
     cache.set(now to data)
     return data
+  }
+
+  @PostMapping("cover/retry-failed")
+  @PreAuthorize("hasRole('ADMIN')")
+  fun retryFailedCovers(): Map<String, Any?> = retryFailed("cover_tasks")
+
+  @PostMapping("tag/retry-failed")
+  @PreAuthorize("hasRole('ADMIN')")
+  fun retryFailedTags(): Map<String, Any?> = retryFailed("tag_tasks")
+
+  private fun retryFailed(table: String): Map<String, Any?> {
+    val n =
+      runCatching { dsl.execute("update $table set state='new', err=null where state='failed'") }
+        .getOrElse { throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, it.message) }
+    cache.set(null)
+    return mapOf("requeued" to n)
   }
 
   private fun readJsonFile(path: String): Any? {

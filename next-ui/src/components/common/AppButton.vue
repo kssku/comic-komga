@@ -14,7 +14,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'primary' | 'secondary' | 'text' | 'danger'
+    variant?: 'primary' | 'secondary' | 'text' | 'danger' | 'warning'
     size?: 'x-small' | 'small' | 'default' | 'large'
   }>(),
   { variant: 'secondary', size: 'small' },
@@ -28,6 +28,7 @@ const resolvedVariant = computed(() => {
 const resolvedColor = computed(() => {
   if (props.variant === 'primary') return 'primary'
   if (props.variant === 'danger') return 'error'
+  if (props.variant === 'warning') return 'warning'
   return undefined
 })
 </script>

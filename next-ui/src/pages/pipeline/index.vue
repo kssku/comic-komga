@@ -1,21 +1,22 @@
 <template>
   <v-container class="pa-4 d-flex flex-column ga-4">
-    <div class="d-flex flex-wrap align-center ga-3">
-      <div class="text-title-large">流水线总览</div>
+    <PageHeader
+      title="流水线总览"
+      subtitle="书库内容的获取、加工、归档与迁移状态"
+      icon="i-mdi:pipe"
+    >
       <span v-if="lastSuccessAt" class="text-caption text-medium-emphasis">
         上次成功 {{ new Date(lastSuccessAt).toLocaleTimeString() }}
       </span>
-      <v-spacer />
-      <v-btn
-        variant="tonal"
-        size="small"
+      <AppButton
+        variant="secondary"
         prepend-icon="i-mdi:refresh"
         :loading="loading"
         @click="load"
       >
         刷新
-      </v-btn>
-    </div>
+      </AppButton>
+    </PageHeader>
 
     <StatusStrip
       :state="stripState"
@@ -30,52 +31,49 @@
     />
 
     <template v-else>
-      <v-row dense>
-        <v-col
-          v-for="stage in stages"
-          :key="stage.key"
-          cols="12"
-          sm="6"
-          md="4"
-        >
-          <v-card
-            class="pa-4 h-100 d-flex flex-column ga-1"
-            variant="tonal"
-            :to="stage.to"
-            :ripple="!!stage.to"
+      <section
+        v-for="group in stageGroups"
+        :key="group.key"
+        class="k-section"
+      >
+        <div class="d-flex flex-wrap align-baseline ga-2">
+          <div class="text-title-medium">{{ group.title }}</div>
+          <div class="text-caption text-medium-emphasis">{{ group.subtitle }}</div>
+        </div>
+        <v-row dense>
+          <v-col
+            v-for="stage in group.stages"
+            :key="stage.key"
+            cols="12"
+            sm="6"
+            md="4"
           >
-            <div class="d-flex align-center ga-2">
-              <v-icon :icon="stage.icon" />
-              <div class="text-title-small">{{ stage.title }}</div>
-              <v-spacer />
-              <v-chip
-                size="small"
-                :color="stage.color"
-              >
-                {{ stage.badge }}
-              </v-chip>
-            </div>
-            <div class="text-headline-small">{{ stage.headline }}</div>
-            <div class="text-body-small text-medium-emphasis">{{ stage.detail }}</div>
-            <v-btn
-              v-if="stage.retry && stage.retryCount > 0"
-              size="small"
-              variant="tonal"
-              color="warning"
-              class="align-self-start"
-              :loading="retrying === stage.retry"
-              @click.stop="retryFailed(stage.retry)"
+            <StatCard
+              :label="stage.title"
+              :value="stage.headline"
+              :detail="stage.detail"
+              :icon="stage.icon"
+              :badge="stage.badge"
+              :badge-tone="stage.tone"
+              :to="stage.to"
             >
-              重试失败 {{ stage.retryCount }}
-            </v-btn>
-          </v-card>
-        </v-col>
-      </v-row>
+              <AppButton
+                v-if="stage.retry && stage.retryCount > 0"
+                variant="warning"
+                :loading="retrying === stage.retry"
+                @click.stop="retryFailed(stage.retry)"
+              >
+                重试失败 {{ stage.retryCount }}
+              </AppButton>
+            </StatCard>
+          </v-col>
+        </v-row>
+      </section>
 
       <v-card v-if="(summary?.recentJobs?.length ?? 0) > 0" class="pa-4" variant="outlined">
         <div class="d-flex align-center ga-2 mb-2">
           <v-icon icon="i-mdi:history" />
-          <div class="text-title-small">最近下载任务</div>
+          <div class="text-title-medium">最近下载任务</div>
         </div>
         <v-table density="compact">
           <thead>
@@ -104,7 +102,7 @@
       <v-card class="pa-4" variant="outlined">
         <div class="d-flex align-center ga-2 mb-2">
           <v-icon icon="i-mdi:format-list-checks" />
-          <div class="text-title-small">内部任务队列（Komga）</div>
+          <div class="text-title-medium">内部任务队列（Komga）</div>
         </div>
         <div v-if="taskEntries.length" class="d-flex flex-wrap ga-3">
           <v-chip v-for="[type, count] in taskEntries" :key="type" size="small" variant="tonal">
@@ -125,8 +123,12 @@ import { usePipelineSummary } from '@/composables/pipeline'
 import { usePolling } from '@/composables/usePolling'
 import StatusStrip from '@/components/common/StatusStrip.vue'
 import SkeletonGrid from '@/components/common/SkeletonGrid.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import StatCard from '@/components/common/StatCard.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import { taskNameMessage } from '@/utils/i18n/enum/task'
 import { apiJson } from '@/functions/api'
+import type { StatusTone } from '@/functions/status'
 
 const { summary, loading, error, stale, lastSuccessAt, load } = usePipelineSummary()
 const retrying = ref('')
@@ -199,7 +201,7 @@ const stages = computed(() => {
       headline: `${q.running ?? 0} 运行 · ${q.queued ?? 0} 排队`,
       detail: `失败 ${q.failed ?? 0} · 完成 ${q.done ?? 0}${q.paused ? ' · 队列已暂停' : ''}`,
       badge: q.paused ? '已暂停' : active > 0 ? '运行中' : '空闲',
-      color: q.paused ? 'warning' : active > 0 ? 'primary' : q.failed > 0 ? 'warning' : 'success',
+      tone: (q.paused ? 'warning' : active > 0 ? 'primary' : q.failed > 0 ? 'warning' : 'success') as StatusTone,
       to: '/download/queue',
     },
     {
@@ -209,63 +211,79 @@ const stages = computed(() => {
       headline: `${uploadPending} 待上传`,
       detail: `上传中 ${upload.counts?.uploading ?? 0} · 卡住 ${upload.counts?.stuck ?? 0} · 失败 ${upload.counts?.failed ?? 0}${uploadAge !== null ? ` · 状态更新 ${uploadAge}s 前` : ''}${uploadSuspicious ? ' · 可能已停' : ''}`,
       badge: uploadPending ? (uploadSuspicious ? '可能已停' : '进行中') : '空闲',
-      color: uploadSuspicious ? 'warning' : uploadPending ? 'primary' : 'success',
+      tone: (uploadSuspicious ? 'warning' : uploadPending ? 'primary' : 'success') as StatusTone,
       to: '/download/queue',
     },
     {
       key: 'archive',
-      title: '归档（comic_meta）',
+      title: '归档索引',
       icon: 'i-mdi:archive',
       headline: `${(s.archiveFiles ?? 0).toLocaleString()} 条归档文件`,
-      detail: `封面 key：${(s.coverKeys ?? 0).toLocaleString()} · ${integrityText}`,
+      detail: `封面 key ${(s.coverKeys ?? 0).toLocaleString()} · ${integrityText}`,
       badge: '只读',
-      color: undefined,
-      to: undefined,
+      tone: 'info' as StatusTone,
     },
     {
       key: 'analysis',
-      title: '分析',
+      title: '媒体分析',
       icon: 'i-mdi:chart-donut',
-      headline: `${(media.ready ?? 0).toLocaleString()} READY`,
-      detail: `UNKNOWN ${(media.unknown ?? 0).toLocaleString()} · ERROR ${(media.error ?? 0).toLocaleString()}${analyzeTasks > 0 ? ` · 队列中 ${analyzeTasks}` : ''}`,
+      headline: `${(media.ready ?? 0).toLocaleString()} 就绪`,
+      detail: `未分析 ${(media.unknown ?? 0).toLocaleString()} · 错误 ${(media.error ?? 0).toLocaleString()}${analyzeTasks > 0 ? ` · 队列中 ${analyzeTasks}` : ''}`,
       badge: analyzeTasks > 0 ? '分析中' : (media.unknown ?? 0) > 0 ? '待分析' : '完成',
-      color: analyzeTasks > 0 ? 'primary' : (media.unknown ?? 0) > 0 ? 'warning' : 'success',
+      tone: (analyzeTasks > 0 ? 'primary' : (media.unknown ?? 0) > 0 ? 'warning' : 'success') as StatusTone,
       to: '/media/analysis',
     },
     {
       key: 'cover',
-      title: '封面',
+      title: '封面回填',
       icon: 'i-mdi:image',
       headline: `${(cover.done ?? 0).toLocaleString()} 完成`,
       detail: `待处理 ${(cover.new ?? 0).toLocaleString()} · 处理中 ${(cover.claimed ?? 0).toLocaleString()} · 失败 ${(cover.failed ?? 0).toLocaleString()}`,
       badge: (cover.claimed ?? 0) > 0 ? '运行中' : (cover.new ?? 0) > 0 ? '待处理' : (cover.failed ?? 0) > 0 ? '有失败' : '完成',
-      color: (cover.claimed ?? 0) > 0 ? 'primary' : (cover.failed ?? 0) > 0 ? 'warning' : (cover.new ?? 0) > 0 ? 'warning' : 'success',
-      to: undefined,
+      tone: ((cover.claimed ?? 0) > 0 ? 'primary' : (cover.failed ?? 0) > 0 ? 'warning' : (cover.new ?? 0) > 0 ? 'warning' : 'success') as StatusTone,
       retry: 'cover',
       retryCount: cover.failed ?? 0,
     },
     {
       key: 'tag',
-      title: '标签',
+      title: '标签回填',
       icon: 'i-mdi:tag',
       headline: `${(tag.done ?? 0).toLocaleString()} 完成`,
       detail: `待处理 ${(tag.new ?? 0).toLocaleString()} · 失败 ${(tag.failed ?? 0).toLocaleString()} · 无标签 ${(tag.notag ?? 0).toLocaleString()}`,
       badge: (tag.new ?? 0) > 0 ? '待处理' : (tag.failed ?? 0) > 0 ? '有失败' : '完成',
-      color: (tag.failed ?? 0) > 0 ? 'warning' : (tag.new ?? 0) > 0 ? 'warning' : 'success',
-      to: undefined,
+      tone: ((tag.failed ?? 0) > 0 ? 'warning' : (tag.new ?? 0) > 0 ? 'warning' : 'success') as StatusTone,
       retry: 'tag',
       retryCount: tag.failed ?? 0,
     },
     {
       key: 'migration',
-      title: '迁移（oneshots → series）',
+      title: '数据迁移',
       icon: 'i-mdi:folder-move',
       headline: `${migrationTotal.toLocaleString()} 剩余`,
       detail: Object.entries(migration).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n.toLocaleString()}`).join(' · ') || '全部完成',
       badge: migrationTotal > 0 ? '迁移中' : '完成',
-      color: migrationTotal > 0 ? 'primary' : 'success',
-      to: undefined,
+      tone: (migrationTotal > 0 ? 'primary' : 'success') as StatusTone,
     },
-  ]
+  ].map((stage) => ({
+    ...stage,
+    retry: 'retry' in stage ? stage.retry : undefined,
+    retryCount: 'retryCount' in stage ? stage.retryCount : 0,
+  }))
 })
+
+const STAGE_GROUP_DEFS = [
+  { key: 'acquire', title: '获取', subtitle: '发现与下载', keys: ['download'] },
+  { key: 'process', title: '加工', subtitle: '媒体分析、封面回填、标签回填', keys: ['analysis', 'cover', 'tag'] },
+  { key: 'archive', title: '归档与分发', subtitle: '上传到云端与归档索引', keys: ['upload', 'archive'] },
+  { key: 'migrate', title: '数据迁移', subtitle: '旧目录统一为 series 结构', keys: ['migration'] },
+]
+
+const stageGroups = computed(() =>
+  STAGE_GROUP_DEFS.map((group) => ({
+    ...group,
+    stages: group.keys
+      .map((key) => stages.value.find((stage) => stage.key === key))
+      .filter((stage): stage is (typeof stages.value)[number] => Boolean(stage)),
+  })),
+)
 </script>

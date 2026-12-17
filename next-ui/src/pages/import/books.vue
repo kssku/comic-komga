@@ -1,8 +1,10 @@
 <template>
-  <v-container
-    fluid
-    class="pa-0 pa-sm-4 h-100 h-sm-auto"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.importBooks)"
+      :subtitle="$formatMessage(fork.importPage.booksSubtitle)"
+      icon="i-mdi:import"
+    />
     <ImportBooksDirectorySelection
       v-model:error-messages="errorMessage"
       :loading="isLoading"
@@ -22,6 +24,8 @@ import { useQuery } from '@pinia/colada'
 import { useErrorCodeFormatter } from '@/composables/errorCodeFormatter'
 import { commonMessages } from '@/utils/i18n/common-messages'
 import { useIntl } from 'vue-intl'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const intl = useIntl()
 const { convertErrorCodes } = useErrorCodeFormatter()

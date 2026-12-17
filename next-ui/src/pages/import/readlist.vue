@@ -1,8 +1,10 @@
 <template>
-  <v-container
-    fluid
-    class="pa-0 pa-sm-4 h-100 h-sm-auto"
-  >
+  <v-container class="pa-3 pa-sm-4 k-page">
+    <PageHeader
+      :title="$formatMessage(fork.nav.importReadList)"
+      :subtitle="$formatMessage(fork.importPage.readlistSubtitle)"
+      icon="i-mdi:playlist-plus"
+    />
     <v-file-upload
       v-model="fileToUpload"
       :disabled="isLoading"
@@ -27,6 +29,8 @@
 
 <script lang="ts" setup>
 import { useMutation } from '@pinia/colada'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { useErrorCodeFormatter } from '@/composables/errorCodeFormatter'
 import { commonMessages } from '@/utils/i18n/common-messages'
 import { defineMessage, useIntl } from 'vue-intl'

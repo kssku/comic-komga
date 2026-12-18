@@ -787,3 +787,9 @@ html[data-k-style="mono"][data-k-mode="dark"] {
   --k-warning-rgb: 170, 170, 170;
   --k-error-rgb: 255, 255, 255;
 }
+
+/* large icon surfaces follow the active style */
+html[data-k-style] .v-empty-state__icon {
+  color: var(--k-primary) !important;
+  opacity: 1 !important;
+}

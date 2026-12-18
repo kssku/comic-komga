@@ -25,3 +25,12 @@ withDefaults(
   { icon: 'i-mdi:inbox-outline', color: 'medium-emphasis' },
 )
 </script>
+
+
+<style scoped>
+:deep(.v-empty-state__icon) {
+  color: var(--k-primary) !important;
+  font-size: 64px !important;
+  opacity: 1 !important;
+}
+</style>

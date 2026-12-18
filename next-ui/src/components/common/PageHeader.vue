@@ -8,13 +8,9 @@
       density="compact"
       class="k-page-header__back"
     />
-    <v-icon
-      v-if="icon"
-      :icon="icon"
-      color="primary"
-      size="28"
-      class="k-page-header__icon"
-    />
+    <span v-if="icon" class="k-page-header__iconbox" aria-hidden="true">
+      <v-icon :icon="icon" size="22" />
+    </span>
     <div class="k-page-header__main">
       <div v-if="eyebrow" class="k-eyebrow">{{ eyebrow }}</div>
       <div class="k-page-title k-display">{{ title }}</div>
@@ -72,7 +68,30 @@ defineProps<{
   justify-content: flex-end;
   gap: 8px;
 }
-.k-page-header__icon { color: var(--k-primary) !important; }
+.k-page-header__iconbox {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--k-primary);
+  color: var(--k-primary-contrast);
+  border: var(--k-outline-width) solid var(--k-outline);
+  border-radius: var(--k-control-radius);
+  box-shadow: var(--k-btn-shadow);
+}
+html[data-k-style='shanshui'] .k-page-header__iconbox {
+  background: var(--k-surface);
+  color: var(--k-primary);
+  border: 1px solid var(--k-primary);
+  box-shadow: none;
+  border-radius: 4px;
+}
+html[data-k-style='mono'] .k-page-header__iconbox {
+  background: var(--k-primary);
+  color: var(--k-primary-contrast);
+  box-shadow: none;
+}
 @media (max-width: 599px) {
   .k-page-header__main { flex-basis: calc(100% - 48px); }
   .k-page-header__actions { width: 100%; justify-content: flex-start; }

@@ -5,23 +5,10 @@
     @submit.prevent="submitForm()"
   >
     <v-container max-width="400px">
-      <v-row class="justify-center mb-8">
-        <v-col
-          cols="7"
-          sm="10"
-        >
-          <v-img
-            src="@/assets/logo.svg"
-            :alt="
-              $formatMessage({
-                description: 'Login page: Komga logo alt text',
-                defaultMessage: 'Komga logo',
-                id: 'uXY7Eg',
-              })
-            "
-          />
-        </v-col>
-      </v-row>
+      <div class="k-login-brand mb-8">
+        <ThemeBrandMark size="xl" label="Komga" />
+        <div class="k-login-brand__name">Komga</div>
+      </div>
 
       <div v-if="shouldShowLoginFields">
         <v-row>
@@ -181,6 +168,7 @@
 </template>
 
 <script lang="ts" setup>
+import ThemeBrandMark from '@/components/common/ThemeBrandMark.vue'
 import { isApiErrorWithCause } from '@/api/komga-client'
 import { useMessagesStore } from '@/stores/messages'
 import { useIntl } from 'vue-intl'
@@ -280,3 +268,21 @@ meta:
   layout: single
   noAuth: true
 </route>
+
+
+<style scoped>
+.k-login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.k-login-brand__name {
+  font-family: var(--k-font-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: var(--k-title-tracking);
+  color: var(--k-ink);
+}
+</style>

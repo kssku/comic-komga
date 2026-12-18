@@ -5,14 +5,10 @@
     @submit.prevent="submitForm()"
   >
     <v-container max-width="400px">
-      <v-row class="justify-center">
-        <v-col
-          cols="7"
-          sm="10"
-        >
-          <v-img src="@/assets/logo.svg" />
-        </v-col>
-      </v-row>
+      <div class="k-claim-brand">
+        <ThemeBrandMark size="xl" />
+        <div class="k-claim-brand__name">Komga</div>
+      </div>
 
       <v-row>
         <v-col>
@@ -131,6 +127,7 @@
 </template>
 
 <script lang="ts" setup>
+import ThemeBrandMark from '@/components/common/ThemeBrandMark.vue'
 import { useMessagesStore } from '@/stores/messages'
 import { commonMessages } from '@/utils/i18n/common-messages'
 import { useClaimServer } from '@/colada/claim'
@@ -181,3 +178,20 @@ meta:
   layout: single
   noAuth: true
 </route>
+
+
+<style scoped>
+.k-claim-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0 8px;
+}
+.k-claim-brand__name {
+  font-family: var(--k-font-display);
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--k-ink);
+}
+</style>

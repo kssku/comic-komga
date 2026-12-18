@@ -23,11 +23,9 @@
       "
     >
       <template #media>
-        <v-img
-          src="@/assets/logo.svg"
-          height="250px"
-          class="mb-4"
-        />
+        <div class="k-empty-brand mb-4">
+          <ThemeBrandMark size="xl" />
+        </div>
       </template>
 
       <template
@@ -51,6 +49,7 @@
 </template>
 
 <script lang="ts" setup>
+import ThemeBrandMark from '@/components/common/ThemeBrandMark.vue'
 import { useCurrentUser } from '@/colada/users'
 import { useCreateLibraryDialog } from '@/composables/library/useCreateLibraryDialog'
 import { useUserLibraries } from '@/composables/libraries'
@@ -71,3 +70,12 @@ watch(noLibraries, (newNoLibraries) => {
 meta:
   requiresRole: USER
 </route>
+
+
+<style scoped>
+.k-empty-brand {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+}
+</style>

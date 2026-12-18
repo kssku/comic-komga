@@ -85,6 +85,7 @@ declare module 'vue' {
     CommonStatCard: typeof import('./components/common/StatCard.vue')['default']
     CommonStatusChip: typeof import('./components/common/StatusChip.vue')['default']
     CommonStatusStrip: typeof import('./components/common/StatusStrip.vue')['default']
+    CommonThemeBrandMark: typeof import('./components/common/ThemeBrandMark.vue')['default']
     ContainerChip: typeof import('./components/ContainerChip.vue')['default']
     DialogBookPicker: typeof import('./components/dialog/BookPicker.vue')['default']
     DialogConfirm: typeof import('./components/dialog/Confirm.vue')['default']

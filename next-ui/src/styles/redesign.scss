@@ -300,3 +300,342 @@ html[data-k-style] :focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* RGB tokens for Vuetify runtime theme variables */
+:root,
+html[data-k-style="cel"][data-k-mode="light"] {
+  --k-canvas-rgb: 244, 241, 250;
+  --k-surface-rgb: 255, 255, 255;
+  --k-surface-2-rgb: 247, 244, 255;
+  --k-ink-rgb: 27, 27, 47;
+  --k-ink-soft-rgb: 95, 100, 130;
+  --k-ink-faint-rgb: 143, 148, 173;
+  --k-line-rgb: 217, 212, 236;
+  --k-primary-rgb: 59, 91, 255;
+  --k-primary-contrast-rgb: 255, 255, 255;
+  --k-accent-rgb: 255, 92, 138;
+  --k-accent-2-rgb: 255, 184, 77;
+  --k-success-rgb: 23, 166, 115;
+  --k-info-rgb: 43, 143, 217;
+  --k-warning-rgb: 212, 122, 22;
+  --k-error-rgb: 229, 72, 77;
+}
+html[data-k-mode="dark"] {
+  --k-canvas-rgb: 13, 16, 32;
+  --k-surface-rgb: 21, 26, 46;
+  --k-surface-2-rgb: 28, 35, 61;
+  --k-ink-rgb: 244, 241, 255;
+  --k-ink-soft-rgb: 168, 174, 207;
+  --k-ink-faint-rgb: 127, 135, 168;
+  --k-line-rgb: 68, 75, 108;
+  --k-primary-rgb: 108, 140, 255;
+  --k-primary-contrast-rgb: 13, 16, 32;
+  --k-accent-rgb: 255, 107, 154;
+  --k-accent-2-rgb: 255, 200, 87;
+}
+html[data-k-style="shanshui"][data-k-mode="light"] {
+  --k-canvas-rgb: 243, 239, 227;
+  --k-surface-rgb: 250, 247, 238;
+  --k-surface-2-rgb: 239, 232, 216;
+  --k-ink-rgb: 26, 25, 22;
+  --k-ink-soft-rgb: 85, 82, 74;
+  --k-ink-faint-rgb: 138, 133, 120;
+  --k-line-rgb: 207, 198, 178;
+  --k-primary-rgb: 179, 58, 43;
+  --k-primary-contrast-rgb: 255, 255, 255;
+  --k-accent-rgb: 179, 58, 43;
+  --k-accent-2-rgb: 176, 141, 87;
+  --k-success-rgb: 79, 122, 99;
+  --k-info-rgb: 77, 107, 106;
+  --k-warning-rgb: 154, 91, 26;
+  --k-error-rgb: 177, 58, 50;
+}
+html[data-k-style="shanshui"][data-k-mode="dark"] {
+  --k-canvas-rgb: 18, 17, 15;
+  --k-surface-rgb: 27, 25, 22;
+  --k-surface-2-rgb: 36, 33, 28;
+  --k-ink-rgb: 239, 231, 214;
+  --k-ink-soft-rgb: 181, 173, 156;
+  --k-ink-faint-rgb: 143, 136, 121;
+  --k-line-rgb: 73, 68, 60;
+  --k-primary-rgb: 210, 90, 74;
+  --k-primary-contrast-rgb: 18, 17, 15;
+  --k-accent-rgb: 210, 90, 74;
+  --k-accent-2-rgb: 217, 160, 91;
+}
+html[data-k-style="mono"][data-k-mode="light"] {
+  --k-canvas-rgb: 255, 255, 255;
+  --k-surface-rgb: 255, 255, 255;
+  --k-surface-2-rgb: 242, 242, 242;
+  --k-ink-rgb: 10, 10, 10;
+  --k-ink-soft-rgb: 77, 77, 77;
+  --k-ink-faint-rgb: 122, 122, 122;
+  --k-line-rgb: 207, 207, 207;
+  --k-primary-rgb: 10, 10, 10;
+  --k-primary-contrast-rgb: 255, 255, 255;
+  --k-accent-rgb: 0, 0, 0;
+  --k-accent-2-rgb: 102, 102, 102;
+  --k-success-rgb: 51, 51, 51;
+  --k-info-rgb: 51, 51, 51;
+  --k-warning-rgb: 85, 85, 85;
+  --k-error-rgb: 0, 0, 0;
+}
+html[data-k-style="mono"][data-k-mode="dark"] {
+  --k-canvas-rgb: 10, 10, 10;
+  --k-surface-rgb: 20, 20, 20;
+  --k-surface-2-rgb: 31, 31, 31;
+  --k-ink-rgb: 245, 245, 245;
+  --k-ink-soft-rgb: 176, 176, 176;
+  --k-ink-faint-rgb: 128, 128, 128;
+  --k-line-rgb: 58, 58, 58;
+  --k-primary-rgb: 245, 245, 245;
+  --k-primary-contrast-rgb: 10, 10, 10;
+  --k-accent-rgb: 255, 255, 255;
+  --k-accent-2-rgb: 153, 153, 153;
+  --k-success-rgb: 153, 153, 153;
+  --k-info-rgb: 153, 153, 153;
+  --k-warning-rgb: 170, 170, 170;
+  --k-error-rgb: 255, 255, 255;
+}
+
+/* Vuetify runtime theme mapping: all existing pages inherit the active style */
+html[data-k-style] .v-application,
+html[data-k-style] .v-theme--light,
+html[data-k-style] .v-theme--dark {
+  --v-theme-primary: var(--k-primary-rgb);
+  --v-theme-on-primary: var(--k-primary-contrast-rgb);
+  --v-theme-secondary: var(--k-accent-rgb);
+  --v-theme-on-secondary: var(--k-ink-rgb);
+  --v-theme-accent: var(--k-accent-2-rgb);
+  --v-theme-on-accent: var(--k-ink-rgb);
+  --v-theme-surface: var(--k-surface-rgb);
+  --v-theme-on-surface: var(--k-ink-rgb);
+  --v-theme-on-surface-variant: var(--k-ink-soft-rgb);
+  --v-theme-surface-variant: var(--k-surface-2-rgb);
+  --v-theme-background: var(--k-canvas-rgb);
+  --v-theme-on-background: var(--k-ink-rgb);
+  --v-theme-success: var(--k-success-rgb);
+  --v-theme-info: var(--k-info-rgb);
+  --v-theme-warning: var(--k-warning-rgb);
+  --v-theme-error: var(--k-error-rgb);
+  --v-theme-on-success: var(--k-primary-contrast-rgb);
+  --v-theme-on-info: var(--k-primary-contrast-rgb);
+  --v-theme-on-warning: var(--k-primary-contrast-rgb);
+  --v-theme-on-error: var(--k-primary-contrast-rgb);
+  --v-border-color: var(--k-line-rgb);
+}
+
+/* Vuetify typography + containers */
+html[data-k-style] .v-application { font-family: var(--k-font-body); }
+html[data-k-style] .text-title-large,
+html[data-k-style] .text-headline-large,
+html[data-k-style] .text-headline-medium,
+html[data-k-style] .text-headline-small {
+  font-family: var(--k-font-display);
+  letter-spacing: var(--k-title-tracking);
+}
+html[data-k-style] .v-container.k-page {
+  max-width: calc(var(--k-w-wide) + var(--k-page-gutter) * 2) !important;
+  padding: var(--k-section-gap) var(--k-page-gutter) 48px !important;
+  margin-inline: auto;
+}
+html[data-k-style] .k-page { gap: var(--k-content-gap); }
+
+/* Cards */
+html[data-k-style] .v-card {
+  background: var(--k-surface) !important;
+  color: var(--k-ink) !important;
+  border-radius: var(--k-card-radius) !important;
+  border: var(--k-outline-width) solid var(--k-outline);
+}
+html[data-k-style] .v-card:not(.v-card--flat):not(.v-card--variant-text):not(.v-card--variant-plain) {
+  box-shadow: var(--k-shadow) !important;
+}
+html[data-k-style] .v-card--variant-text,
+html[data-k-style] .v-card--variant-plain {
+  border-color: transparent;
+  background: transparent !important;
+}
+html[data-k-style] .v-card-title,
+html[data-k-style] .v-toolbar-title {
+  font-family: var(--k-font-display);
+  letter-spacing: var(--k-title-tracking);
+}
+html[data-k-style] .v-card-text { color: var(--k-ink-soft); }
+
+/* Buttons + icon buttons */
+html[data-k-style] .v-btn {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--k-font-body);
+  font-weight: 700;
+  border-radius: var(--k-control-radius) !important;
+}
+html[data-k-style] .v-btn:not(.v-btn--icon):not(.v-btn--variant-text):not(.v-btn--variant-plain) {
+  border: var(--k-btn-border-width) solid var(--k-outline);
+  box-shadow: var(--k-btn-shadow);
+}
+html[data-k-style] .v-btn--icon,
+html[data-k-style] .v-icon-btn {
+  border-radius: var(--k-control-radius) !important;
+}
+html[data-k-style] .v-btn--icon:hover { background: var(--k-surface-2); }
+
+/* Chips / badges */
+html[data-k-style] .v-chip {
+  border-radius: var(--k-control-radius) !important;
+  font-family: var(--k-font-body);
+  font-weight: 600;
+  border: 1px solid var(--k-line);
+}
+html[data-k-style] .v-badge__badge { border-radius: var(--k-control-radius); }
+
+/* Form fields */
+html[data-k-style] .v-field {
+  border-radius: var(--k-control-radius) !important;
+  background: var(--k-surface) !important;
+  color: var(--k-ink) !important;
+}
+html[data-k-style] .v-field__input,
+html[data-k-style] .v-field input,
+html[data-k-style] .v-field textarea {
+  color: var(--k-ink) !important;
+  font-family: var(--k-font-body);
+}
+html[data-k-style] .v-field__outline { color: var(--k-line); }
+html[data-k-style] .v-field--focused .v-field__outline { color: var(--k-primary); }
+html[data-k-style] .v-label { color: var(--k-ink-soft); opacity: 1; }
+html[data-k-style] .v-messages { color: var(--k-ink-faint); }
+
+/* Tables */
+html[data-k-style] .v-table {
+  background: var(--k-surface) !important;
+  color: var(--k-ink) !important;
+  border-radius: var(--k-card-radius);
+}
+html[data-k-style] .v-table th {
+  background: var(--k-surface-2);
+  color: var(--k-ink-soft) !important;
+  font-family: var(--k-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html[data-k-style] .v-table td,
+html[data-k-style] .v-table th {
+  border-bottom: 1px solid var(--k-line) !important;
+}
+html[data-k-style] .v-table tbody tr:hover {
+  background: var(--k-surface-2) !important;
+}
+html[data-k-style] .v-table__wrapper { border-radius: var(--k-card-radius); }
+
+/* Tabs */
+html[data-k-style] .v-tab {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--k-font-body);
+  font-weight: 700;
+  color: var(--k-ink-soft) !important;
+}
+html[data-k-style] .v-tab.v-tab--selected { color: var(--k-primary) !important; }
+html[data-k-style] .v-tabs .v-tab__slider { background: var(--k-primary); height: 2px; }
+
+/* Sidebar navigation */
+html[data-k-style] .v-navigation-drawer .v-list-item {
+  margin: 1px 8px;
+  min-height: 36px;
+  border-radius: var(--k-control-radius);
+  color: var(--k-ink-soft);
+  font-weight: 600;
+}
+html[data-k-style] .v-navigation-drawer .v-list-item:hover {
+  background: var(--k-surface-2);
+  color: var(--k-ink);
+}
+html[data-k-style] .v-navigation-drawer .v-list-item--active {
+  background: var(--k-primary) !important;
+  color: var(--k-primary-contrast) !important;
+  border: var(--k-btn-border-width) solid var(--k-outline);
+  box-shadow: var(--k-btn-shadow);
+}
+html[data-k-style] .v-navigation-drawer .v-list-item--active .v-list-item-title,
+html[data-k-style] .v-navigation-drawer .v-list-item--active .v-icon {
+  color: inherit !important;
+}
+html[data-k-style='shanshui'] .v-navigation-drawer .v-list-item--active {
+  background: var(--k-surface-2) !important;
+  color: var(--k-ink) !important;
+  border: none;
+  box-shadow: inset 3px 0 0 var(--k-primary);
+}
+html[data-k-style='cel'] .v-navigation-drawer .v-list-item--active {
+  background: var(--k-primary) !important;
+  color: #FFFFFF !important;
+}
+html[data-k-style='mono'] .v-navigation-drawer .v-list-item--active {
+  background: var(--k-primary) !important;
+  color: var(--k-primary-contrast) !important;
+  box-shadow: none;
+}
+
+/* Toolbars, alerts, menus, dialogs */
+html[data-k-style] .v-toolbar:not(.v-app-bar) {
+  background: transparent !important;
+  color: var(--k-ink) !important;
+  box-shadow: none !important;
+}
+html[data-k-style] .v-alert {
+  border-radius: var(--k-card-radius) !important;
+  border: var(--k-outline-width) solid var(--k-outline);
+  font-weight: 600;
+}
+html[data-k-style] .v-menu .v-list,
+html[data-k-style] .v-overlay__content > .v-list,
+html[data-k-style] .v-dialog .v-card {
+  background: var(--k-surface) !important;
+  color: var(--k-ink) !important;
+  border: var(--k-outline-width) solid var(--k-outline);
+  border-radius: var(--k-card-radius) !important;
+  box-shadow: var(--k-shadow) !important;
+}
+html[data-k-style] .v-dialog .v-card-title {
+  font-family: var(--k-font-display);
+  letter-spacing: var(--k-title-tracking);
+}
+html[data-k-style] .v-list-item-title { font-weight: 600; }
+html[data-k-style] .v-divider { border-color: var(--k-line); opacity: 1; }
+html[data-k-style] .v-progress-circular,
+html[data-k-style] .v-progress-linear { color: var(--k-primary); }
+html[data-k-style] .v-progress-linear { background: var(--k-surface-2); }
+html[data-k-style] .v-switch .v-switch__track {
+  background: var(--k-surface-2);
+}
+html[data-k-style] .v-switch .v-switch__thumb {
+  background: var(--k-surface);
+  border: 1px solid var(--k-line);
+}
+
+/* mode-independent style shapes & typography */
+html[data-k-style="shanshui"] {
+  --k-outline-width: 1px;
+  --k-card-radius: 6px;
+  --k-control-radius: 4px;
+  --k-btn-border-width: 1px;
+  --k-font-display: "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif;
+  --k-font-body: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --k-display-skew: none;
+  --k-title-tracking: 0.02em;
+}
+html[data-k-style="mono"] {
+  --k-outline-width: 1px;
+  --k-card-radius: 4px;
+  --k-control-radius: 4px;
+  --k-btn-border-width: 1px;
+  --k-font-display: "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif;
+  --k-font-body: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --k-display-skew: none;
+  --k-title-tracking: 0.02em;
+}

@@ -1,6 +1,7 @@
 <template>
-  <v-container fluid class="pa-3 pa-sm-4 k-page">
+  <PageFrame width="standard">
     <PageHeader
+      eyebrow="TASKS / DOWNLOAD SETTINGS"
       :title="$formatMessage(fork.download.settingsTitle)"
       :subtitle="$formatMessage(fork.download.settingsSubtitle)"
       icon="i-mdi:tune"
@@ -113,7 +114,7 @@
     </v-dialog>
 
     <v-snackbar v-model="snackbar" :timeout="2500">{{ snackbarText }}</v-snackbar>
-  </v-container>
+  </PageFrame>
 </template>
 
 <script setup lang="ts">
@@ -122,6 +123,7 @@ import { useIntl } from 'vue-intl'
 import { useDownloadTuning } from '@/composables/download'
 import Cd2UploadCard from '@/components/download/Cd2UploadCard.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PageFrame from '@/components/common/PageFrame.vue'
 import StatusChip from '@/components/common/StatusChip.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'

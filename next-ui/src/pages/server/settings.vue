@@ -1,6 +1,7 @@
 <template>
-  <v-container class="pa-3 pa-sm-4 k-page">
+  <PageFrame width="narrow">
     <PageHeader
+      eyebrow="SYSTEM / SETTINGS"
       :title="$formatMessage(fork.nav.serverSettings)"
       :subtitle="$formatMessage(fork.server.settingsSubtitle)"
       icon="i-mdi:cog"
@@ -13,7 +14,7 @@
     <EmptyStateNetworkError v-else-if="error" />
 
     <template v-else-if="settings">
-      <v-card max-width="600px" variant="outlined">
+      <v-card max-width="760px" variant="outlined" class="settings-form-card">
         <v-card-text>
           <ServerSettings
             :settings="effectiveSettings"
@@ -23,13 +24,14 @@
         </v-card-text>
       </v-card>
     </template>
-  </v-container>
+  </PageFrame>
 </template>
 
 <script lang="ts" setup>
 import { useSettings, useUpdateSettings } from '@/colada/settings'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PageFrame from '@/components/common/PageFrame.vue'
 import { commonMessages } from '@/utils/i18n/common-messages'
 
 import { useMessagesStore } from '@/stores/messages'
@@ -103,3 +105,10 @@ function regenerateThumbnails(regenerate: ThumbnailRegenerate) {
 meta:
   requiresRole: ADMIN
 </route>
+
+
+<style scoped>
+.settings-form-card {
+  width: 100%;
+}
+</style>

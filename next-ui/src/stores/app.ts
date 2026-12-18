@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { useDisplay } from 'vuetify'
 import type { PresentationMode } from '@/types/libraries'
 import type { PageSize, Paging } from '@/types/page'
+import type { VisualStyle } from '@/types/appearance'
 
 export const useAppStore = defineStore(
   'app',
@@ -9,6 +10,7 @@ export const useAppStore = defineStore(
     // persisted
     const drawer = ref(!useDisplay().mobile.value.valueOf())
     const theme = ref('system')
+    const visualStyle = ref<VisualStyle>('cel')
     const rememberMe = ref(false)
     const importBooksPath = ref('')
     const browsingPageSize = ref<PageSize>(20)
@@ -45,6 +47,7 @@ export const useAppStore = defineStore(
     return {
       drawer,
       theme,
+      visualStyle,
       rememberMe,
       importBooksPath,
       stretchPoster,
@@ -66,6 +69,7 @@ export const useAppStore = defineStore(
       pick: [
         'drawer',
         'theme',
+        'visualStyle',
         'rememberMe',
         'importBooksPath',
         'stretchPoster',

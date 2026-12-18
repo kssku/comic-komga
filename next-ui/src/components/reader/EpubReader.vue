@@ -81,10 +81,6 @@
         <kbd>←</kbd> <kbd>→</kbd> 翻页 · <kbd>空格</kbd> 下一页 · <kbd>Esc</kbd> 退出<br />
         章节末尾继续按下一页进入下一章；点击目录跳章节
       </div>
-      <a :href="classicUrl" target="_blank" rel="noopener" class="rs-link">
-        <v-icon icon="i-mdi:open-in-new" size="14" />
-        用经典阅读器打开
-      </a>
     </section>
 
     <div v-if="!barVisible" class="rhotspot" @click="barVisible = true" />
@@ -138,7 +134,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiJson } from '@/functions/api'
-import { ApiBaseUrl } from '@/api/base'
 
 interface EpubLink {
   href?: string | null
@@ -228,9 +223,6 @@ watch(
 
 const chapterTitle = computed(() => spine.value[currentIndex.value]?.title || '')
 const currentUrl = computed(() => spine.value[currentIndex.value]?.url || 'about:blank')
-const classicUrl = computed(
-  () => `${ApiBaseUrl.noSlash}/classic/book/${encodeURIComponent(props.bookId)}/read-epub?incognito=${props.incognito}`,
-)
 const progressPct = computed(() => {
   const n = spine.value.length
   if (!n) return 0
@@ -857,15 +849,6 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.rs-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 12px 16px 16px;
-  color: #78baec;
-  font-size: 12px;
-  text-decoration: none;
 }
 .rbtn-ghost {
   border: 1px solid rgba(255, 255, 255, 0.25);

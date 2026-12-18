@@ -24,7 +24,6 @@
       {{ $formatMessage(fork.nav.sectionSystem) }}
     </v-list-subheader>
     <LayoutAppDrawerMenuServer v-if="isAdmin" />
-    <LayoutAppDrawerMenuClassicUi />
   </v-list>
 </template>
 

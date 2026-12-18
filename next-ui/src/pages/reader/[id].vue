@@ -93,10 +93,6 @@
       <div class="rs-keys">
         <kbd>←</kbd> <kbd>→</kbd> 翻页 · <kbd>空格</kbd> 下一页 · <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> 缩放 · <kbd>Esc</kbd> 退出
       </div>
-      <a :href="classicUrl" target="_blank" rel="noopener" class="rs-link">
-        <v-icon icon="i-mdi:open-in-new" size="14" />
-        用经典阅读器打开
-      </a>
     </section>
 
     <aside v-if="thumbOpen" class="rpanel rpanel--thumbs" @click.stop>
@@ -256,7 +252,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiJson } from '@/functions/api'
-import { ApiBaseUrl } from '@/api/base'
 import EpubReader from '@/components/reader/EpubReader.vue'
 
 interface BookInfo {
@@ -370,9 +365,6 @@ const pageCount = computed(() => {
   if (settings.value.mode === 'scroll') return currentChapter.value?.pagesCount ?? 0
   return book.value?.media?.pagesCount ?? 0
 })
-const classicUrl = computed(
-  () => `${ApiBaseUrl.noSlash}/classic/book/${encodeURIComponent(bookId.value)}/read?incognito=${incognito.value}`,
-)
 
 // 双页的合法起始页列表（coverOffset=true 时第 1 页单独，之后 (2,3),(4,5)…）
 const doubleStarts = computed<number[]>(() => {
@@ -1242,8 +1234,6 @@ onBeforeUnmount(() => {
 .rs-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 16px; font-size: 12.5px; cursor: pointer; }
 .rs-keys { padding: 12px 16px 0; font-size: 11px; line-height: 1.9; color: var(--rb-dim); }
 .rs-keys kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--rb-border); }
-.rs-link { display: flex; align-items: center; gap: 6px; margin: 12px 16px 16px; color: #78baec; font-size: 12px; text-decoration: none; }
-.rs-link:hover { text-decoration: underline; }
 .rprogress { position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; height: 16px; display: flex; align-items: flex-end; cursor: pointer; touch-action: none; }
 .rprogress-track { width: 100%; height: 2px; background: rgba(255, 255, 255, 0.15); transition: height 0.15s ease; }
 .rprogress:hover .rprogress-track, .rprogress--on .rprogress-track { height: 5px; }

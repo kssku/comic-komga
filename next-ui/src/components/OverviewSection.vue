@@ -91,15 +91,17 @@ const routeTo = computed<RouteLocationObject>(() => ({
 
 <style scoped>
 .overview-shelf {
-  padding: 14px 16px 10px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  border-radius: 16px;
-  background: rgba(var(--v-theme-surface), 0.72);
+  padding: 16px 16px 12px;
+  border: var(--k-outline-width) solid var(--k-outline);
+  border-radius: var(--k-card-radius);
+  background: var(--k-surface);
+  box-shadow: var(--k-shadow);
 }
 .overview-shelf :deep(.text-title-large) {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-family: var(--k-font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: var(--k-title-tracking);
 }
 .overview-shelf :deep(.v-slide-group__content) {
   padding-top: 6px;
@@ -110,7 +112,6 @@ const routeTo = computed<RouteLocationObject>(() => ({
 @media (max-width: 600px) {
   .overview-shelf {
     padding: 12px 10px 8px;
-    border-radius: 14px;
   }
 }
 </style>

@@ -8,10 +8,11 @@
 
   <RouterView />
 
-  <div v-if="isExactParentRoute" class="pa-3 pa-sm-4 k-page">
-    <div class="overview-page d-flex flex-column ga-4">
+  <PageFrame v-if="isExactParentRoute" width="wide">
+    <div class="overview-page">
       <section class="overview-hero">
         <PageHeader
+          eyebrow="CONTENT / 01 · LIBRARY OVERVIEW"
           :title="overviewTitle"
           :subtitle="$formatMessage(fork.overview.subtitle)"
           icon="i-mdi:view-dashboard-outline"
@@ -91,7 +92,7 @@
         </EmptyState>
       </v-card>
     </div>
-  </div>
+  </PageFrame>
 </template>
 
 <script lang="ts" setup>
@@ -99,6 +100,7 @@ import { OverviewSectionsDefault } from '@/types/OverviewSection'
 import PosterSizeSlider from '@/components/PosterSizeSlider.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import PageFrame from '@/components/common/PageFrame.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
 import { useGetLibrariesByViewId } from '@/composables/libraries'
@@ -218,63 +220,93 @@ const editMessage = defineMessage({
 </script>
 
 <style scoped>
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-section-gap);
+}
 .overview-hero {
-  padding: 16px 18px;
-  border: 1px solid rgba(var(--v-theme-primary), 0.14);
-  border-radius: 18px;
-  background:
-    linear-gradient(120deg, rgba(var(--v-theme-primary), 0.07), rgba(var(--v-theme-secondary), 0.03) 48%, transparent 82%);
+  position: relative;
+  overflow: hidden;
+  padding: 20px 22px;
+  border: var(--k-outline-width) solid var(--k-outline);
+  border-radius: var(--k-card-radius);
+  background-color: var(--k-surface);
+  background-image: var(--k-hero-bg);
+  box-shadow: var(--k-shadow);
+}
+.overview-hero::after {
+  content: '';
+  position: absolute;
+  right: -38px;
+  top: -38px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, var(--k-halftone) 1.2px, transparent 1.4px);
+  background-size: 9px 9px;
+  pointer-events: none;
+  opacity: 0.75;
 }
 .overview-library-strip {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+  border-top: 1px dashed var(--k-line);
 }
 .overview-library-label {
   margin-right: 2px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 12px;
+  color: var(--k-ink-faint);
+  font-family: var(--k-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .overview-library-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  border-radius: 999px;
-  background: rgba(var(--v-theme-surface), 0.65);
-  color: inherit;
+  border: var(--k-outline-width) solid var(--k-outline);
+  border-radius: var(--k-control-radius);
+  background: var(--k-surface-2);
+  color: var(--k-ink);
   font-size: 12px;
+  font-weight: 600;
   text-decoration: none;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .overview-library-chip:hover {
-  border-color: rgba(var(--v-theme-primary), 0.28);
-  background: rgba(var(--v-theme-primary), 0.08);
+  background: var(--k-primary);
+  color: var(--k-primary-contrast);
 }
-.overview-library-chip:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
-  outline-offset: 2px;
+.overview-shelves {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-content-gap);
 }
 .overview-loading {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 4px;
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: var(--k-ink-soft);
   font-size: 13px;
 }
 .overview-empty {
-  border-radius: 16px;
+  border-radius: var(--k-card-radius) !important;
+  border-color: var(--k-line) !important;
+  background: var(--k-surface) !important;
 }
 @media (max-width: 600px) {
   .overview-hero {
     padding: 14px;
-    border-radius: 16px;
+    border-radius: var(--k-card-radius);
   }
 }
 </style>

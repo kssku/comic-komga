@@ -39,4 +39,5 @@ useAuthWatcher()
 
 <style>
 @import 'styles/global.scss';
+@import 'styles/redesign.scss';
 </style>

@@ -42,6 +42,7 @@
       <div class="d-flex align-center ga-2 pe-2">
         <LibrarySwitcher />
         <PipelineCapsule />
+        <AppearanceButton />
         <UserMenu />
       </div>
     </template>
@@ -52,6 +53,7 @@
 import { useAppStore } from '@/stores/app'
 import LibrarySwitcher from '@/components/layout/app/LibrarySwitcher.vue'
 import PipelineCapsule from '@/components/layout/app/PipelineCapsule.vue'
+import AppearanceButton from '@/components/layout/app/AppearanceButton.vue'
 import { useIntl } from 'vue-intl'
 import { useDisplay } from 'vuetify'
 

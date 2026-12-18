@@ -48,7 +48,6 @@ export const forkMessages = {
     loginActivity: d('fork.nav.server.login_activity', '登录活动', 'Navigation: login activity'),
     serverSettings: d('fork.nav.server.settings', '系统设置', 'Navigation: server settings'),
     metrics: d('fork.nav.server.metrics', '运行指标', 'Navigation: metrics'),
-    classic: d('fork.nav.classic', '经典界面', 'Navigation: classic UI'),
   },
 
   history: {

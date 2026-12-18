@@ -639,3 +639,151 @@ html[data-k-style="mono"] {
   --k-display-skew: none;
   --k-title-tracking: 0.02em;
 }
+
+
+/* ============================================================
+   Complete dark-mode counterparts: Cel / Shanshui / Mono
+   Every style has its own full palette, RGB theme mapping,
+   typography, shape and shadow tokens in dark mode.
+   ============================================================ */
+html[data-k-style="cel"][data-k-mode="dark"] {
+  --k-canvas: #0D1020;
+  --k-surface: #151A2E;
+  --k-surface-2: #1C233D;
+  --k-ink: #F4F1FF;
+  --k-ink-soft: #A8AECF;
+  --k-ink-faint: #7F87A8;
+  --k-line: rgba(244, 241, 255, 0.18);
+  --k-outline: rgba(244, 241, 255, 0.26);
+  --k-outline-width: 2px;
+  --k-card-radius: 14px;
+  --k-control-radius: 10px;
+  --k-shadow: 4px 4px 0 #070A14;
+  --k-btn-shadow: 3px 3px 0 #070A14;
+  --k-btn-border-width: 2px;
+  --k-hero-bg: linear-gradient(120deg, rgba(108, 140, 255, 0.14), rgba(255, 107, 154, 0.08) 50%, transparent 85%);
+  --k-primary: #6C8CFF;
+  --k-primary-hover: #8BA5FF;
+  --k-primary-contrast: #0D1020;
+  --k-accent: #FF6B9A;
+  --k-accent-strong: #FF8FB3;
+  --k-accent-2: #FFC857;
+  --k-success: #4ADE80;
+  --k-info: #60A5FA;
+  --k-warning: #FBBF24;
+  --k-error: #F87171;
+  --k-halftone: rgba(244, 241, 255, 0.18);
+  --k-font-display: "Smiley Sans", "得意黑", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --k-font-body: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --k-display-skew: skew(-3deg);
+  --k-title-tracking: -0.02em;
+  --k-canvas-rgb: 13, 16, 32;
+  --k-surface-rgb: 21, 26, 46;
+  --k-surface-2-rgb: 28, 35, 61;
+  --k-ink-rgb: 244, 241, 255;
+  --k-ink-soft-rgb: 168, 174, 207;
+  --k-ink-faint-rgb: 127, 135, 168;
+  --k-line-rgb: 88, 95, 128;
+  --k-primary-rgb: 108, 140, 255;
+  --k-primary-contrast-rgb: 13, 16, 32;
+  --k-accent-rgb: 255, 107, 154;
+  --k-accent-2-rgb: 255, 200, 87;
+  --k-success-rgb: 74, 222, 128;
+  --k-info-rgb: 96, 165, 250;
+  --k-warning-rgb: 251, 191, 36;
+  --k-error-rgb: 248, 113, 113;
+}
+html[data-k-style="shanshui"][data-k-mode="dark"] {
+  --k-canvas: #12110F;
+  --k-surface: #1B1916;
+  --k-surface-2: #24211C;
+  --k-ink: #EFE7D6;
+  --k-ink-soft: #B5AD9C;
+  --k-ink-faint: #8F8879;
+  --k-line: rgba(239, 231, 214, 0.15);
+  --k-outline: rgba(239, 231, 214, 0.22);
+  --k-outline-width: 1px;
+  --k-card-radius: 6px;
+  --k-control-radius: 4px;
+  --k-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --k-btn-shadow: none;
+  --k-btn-border-width: 1px;
+  --k-hero-bg: linear-gradient(110deg, rgba(239, 231, 214, 0.07), transparent 70%);
+  --k-primary: #D25A4A;
+  --k-primary-hover: #E37666;
+  --k-primary-contrast: #12110F;
+  --k-accent: #D25A4A;
+  --k-accent-strong: #E37666;
+  --k-accent-2: #D9A05B;
+  --k-success: #7FA88A;
+  --k-info: #7D9AA0;
+  --k-warning: #D9A05B;
+  --k-error: #D25A4A;
+  --k-halftone: rgba(239, 231, 214, 0.13);
+  --k-font-display: "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif;
+  --k-font-body: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --k-display-skew: none;
+  --k-title-tracking: 0.02em;
+  --k-canvas-rgb: 18, 17, 15;
+  --k-surface-rgb: 27, 25, 22;
+  --k-surface-2-rgb: 36, 33, 28;
+  --k-ink-rgb: 239, 231, 214;
+  --k-ink-soft-rgb: 181, 173, 156;
+  --k-ink-faint-rgb: 143, 136, 121;
+  --k-line-rgb: 81, 76, 68;
+  --k-primary-rgb: 210, 90, 74;
+  --k-primary-contrast-rgb: 18, 17, 15;
+  --k-accent-rgb: 210, 90, 74;
+  --k-accent-2-rgb: 217, 160, 91;
+  --k-success-rgb: 127, 168, 138;
+  --k-info-rgb: 125, 154, 160;
+  --k-warning-rgb: 217, 160, 91;
+  --k-error-rgb: 210, 90, 74;
+}
+html[data-k-style="mono"][data-k-mode="dark"] {
+  --k-canvas: #0A0A0A;
+  --k-surface: #141414;
+  --k-surface-2: #1F1F1F;
+  --k-ink: #F5F5F5;
+  --k-ink-soft: #B0B0B0;
+  --k-ink-faint: #808080;
+  --k-line: rgba(255, 255, 255, 0.16);
+  --k-outline: rgba(255, 255, 255, 0.32);
+  --k-outline-width: 1px;
+  --k-card-radius: 4px;
+  --k-control-radius: 4px;
+  --k-shadow: none;
+  --k-btn-shadow: none;
+  --k-btn-border-width: 1px;
+  --k-hero-bg: none;
+  --k-primary: #F5F5F5;
+  --k-primary-hover: #FFFFFF;
+  --k-primary-contrast: #0A0A0A;
+  --k-accent: #FFFFFF;
+  --k-accent-strong: #FFFFFF;
+  --k-accent-2: #999999;
+  --k-success: #999999;
+  --k-info: #999999;
+  --k-warning: #AAAAAA;
+  --k-error: #FFFFFF;
+  --k-halftone: rgba(255, 255, 255, 0.16);
+  --k-font-display: "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif;
+  --k-font-body: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --k-display-skew: none;
+  --k-title-tracking: 0.02em;
+  --k-canvas-rgb: 10, 10, 10;
+  --k-surface-rgb: 20, 20, 20;
+  --k-surface-2-rgb: 31, 31, 31;
+  --k-ink-rgb: 245, 245, 245;
+  --k-ink-soft-rgb: 176, 176, 176;
+  --k-ink-faint-rgb: 128, 128, 128;
+  --k-line-rgb: 58, 58, 58;
+  --k-primary-rgb: 245, 245, 245;
+  --k-primary-contrast-rgb: 10, 10, 10;
+  --k-accent-rgb: 255, 255, 255;
+  --k-accent-2-rgb: 153, 153, 153;
+  --k-success-rgb: 153, 153, 153;
+  --k-info-rgb: 153, 153, 153;
+  --k-warning-rgb: 170, 170, 170;
+  --k-error-rgb: 255, 255, 255;
+}

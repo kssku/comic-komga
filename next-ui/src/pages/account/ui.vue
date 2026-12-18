@@ -167,6 +167,30 @@ const currentStyleLabel = computed(
   font-family: var(--k-font-mono); font-size: 8px; font-weight: 700;
 }
 .appearance-note { margin: 0; color: var(--k-ink-faint); font-size: 11.5px; line-height: 1.6; }
+/* paired dark-mode thumbnails */
+html[data-k-mode='dark'] .style-choice.cel .style-art {
+  background: linear-gradient(135deg, #0D1020 0%, #29346C 55%, #FF6B9A 100%);
+}
+html[data-k-mode='dark'] .style-choice.cel .style-sun {
+  background: #FFC857;
+  border-color: #F4F1FF;
+}
+html[data-k-mode='dark'] .style-choice.cel .style-hill {
+  background: rgba(7, 10, 20, 0.82);
+}
+html[data-k-mode='dark'] .style-choice.shanshui .style-art {
+  background-color: #1B1916;
+  background-image: radial-gradient(circle, rgba(239, 231, 214, 0.14) 1px, transparent 1.2px);
+}
+html[data-k-mode='dark'] .style-choice.shanshui .style-sun { background: #D25A4A; }
+html[data-k-mode='dark'] .style-choice.shanshui .style-hill { background: #EFE7D6; opacity: 0.72; }
+html[data-k-mode='dark'] .style-choice.mono .style-art {
+  background: #0A0A0A;
+  border-color: #555555;
+}
+html[data-k-mode='dark'] .style-choice.mono .style-sun,
+html[data-k-mode='dark'] .style-choice.mono .style-hill { background: #F5F5F5; }
+
 @media (max-width: 600px) {
   .appearance-card { padding: 16px; }
   .style-grid { grid-template-columns: 1fr; }

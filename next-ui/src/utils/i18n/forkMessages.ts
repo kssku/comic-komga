@@ -48,8 +48,6 @@ export const forkMessages = {
     loginActivity: d('fork.nav.server.login_activity', '登录活动', 'Navigation: login activity'),
     serverSettings: d('fork.nav.server.settings', '系统设置', 'Navigation: server settings'),
     metrics: d('fork.nav.server.metrics', '运行指标', 'Navigation: metrics'),
-    announcements: d('fork.nav.server.announcements', '系统公告', 'Navigation: announcements'),
-    updates: d('fork.nav.server.updates', '版本更新', 'Navigation: updates'),
     classic: d('fork.nav.classic', '经典界面', 'Navigation: classic UI'),
   },
 
@@ -339,8 +337,6 @@ export const forkMessages = {
     usersSubtitle: d('fork.server.users.subtitle', 'Komga 用户、角色与密码', 'Server users subtitle'),
     activitySubtitle: d('fork.server.activity.subtitle', '查看所有用户的认证活动', 'Server activity subtitle'),
     settingsSubtitle: d('fork.server.settings.subtitle', '服务器级设置与默认行为', 'Server settings subtitle'),
-    announcementsSubtitle: d('fork.server.announcements.subtitle', 'Komga 发布的公告与更新说明', 'Server announcements subtitle'),
-    updatesSubtitle: d('fork.server.updates.subtitle', 'Komga 版本检测与发布说明', 'Server updates subtitle'),
     noActivityTitle: d('fork.server.activity.empty_title', '暂无登录活动', 'No authentication activity title'),
     noActivityText: d('fork.server.activity.empty_text', '近期没有认证活动记录。', 'No authentication activity text'),
   },

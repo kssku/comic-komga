@@ -288,13 +288,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/server/announcements': RouteRecordInfo<
-      '/server/announcements',
-      '/server/announcements',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/server/metrics': RouteRecordInfo<
       '/server/metrics',
       '/server/metrics',
@@ -305,13 +298,6 @@ declare module 'vue-router/auto-routes' {
     '/server/settings': RouteRecordInfo<
       '/server/settings',
       '/server/settings',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/server/updates': RouteRecordInfo<
-      '/server/updates',
-      '/server/updates',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -638,14 +624,6 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
-    'src/pages/server/announcements.vue': {
-      routes:
-        | '/server/announcements'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
     'src/pages/server/metrics.vue': {
       routes:
         | '/server/metrics'
@@ -657,14 +635,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/server/settings.vue': {
       routes:
         | '/server/settings'
-      views:
-        | never
-      pathParamNames:
-        | never
-    }
-    'src/pages/server/updates.vue': {
-      routes:
-        | '/server/updates'
       views:
         | never
       pathParamNames:

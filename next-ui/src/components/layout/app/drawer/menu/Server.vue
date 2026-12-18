@@ -1,19 +1,12 @@
 <template>
   <v-list-group value="Server">
-    <template #activator="{ props, isOpen }">
+    <template #activator="{ props }">
       <v-list-item
         v-bind="props"
         :title="$formatMessage(fork.nav.server)"
       >
         <template #prepend>
-          <v-badge
-            :model-value="unreadCount > 0 && !isOpen"
-            dot
-            floating
-            color="info"
-          >
-            <v-icon icon="i-mdi:cog"></v-icon>
-          </v-badge>
+          <v-icon icon="i-mdi:cog"></v-icon>
         </template>
       </v-list-item>
     </template>
@@ -37,40 +30,9 @@
       :title="$formatMessage(fork.nav.metrics)"
     />
 
-    <v-list-item
-      to="/server/announcements"
-      :title="$formatMessage(fork.nav.announcements)"
-    >
-      <template #append>
-        <v-badge
-          :model-value="unreadCount > 0"
-          :content="unreadCount"
-          inline
-          color="info"
-        />
-      </template>
-    </v-list-item>
-
-    <v-list-item
-      to="/server/updates"
-      :title="$formatMessage(fork.nav.updates)"
-      ><template #append>
-        <v-badge
-          :model-value="!isLatestVersion"
-          inline
-          content="!"
-          color="warning"
-        />
-      </template>
-    </v-list-item>
   </v-list-group>
 </template>
 
 <script setup lang="ts">
-import { useAnnouncements } from '@/colada/announcements'
 import { forkMessages as fork } from '@/utils/i18n/forkMessages'
-import { useAppReleasesEnriched } from '@/composables/app-releases'
-
-const { unreadCount } = useAnnouncements()
-const { isLatestVersion } = useAppReleasesEnriched()
 </script>

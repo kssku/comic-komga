@@ -1,6 +1,4 @@
 import { actuatorHandlers } from '@/mocks/api/handlers/actuator'
-import { announcementHandlers } from '@/mocks/api/handlers/announcements'
-import { releasesHandlers } from '@/mocks/api/handlers/releases'
 import { librariesHandlers } from '@/mocks/api/handlers/libraries'
 import { referentialHandlers } from '@/mocks/api/handlers/referential'
 import { usersHandlers } from '@/mocks/api/handlers/users'
@@ -22,7 +20,6 @@ const mswHandlers = createMswHandlers()
 
 export const handlers = [
   ...actuatorHandlers,
-  ...announcementHandlers,
   ...booksHandlers,
   ...claimHandlers,
   ...clientSettingsHandlers,
@@ -34,7 +31,6 @@ export const handlers = [
   ...pageHashesHandlers,
   ...readListsHandlers,
   ...referentialHandlers,
-  ...releasesHandlers,
   ...seriesHandlers,
   ...settingsHandlers,
   ...transientBooksHandlers,

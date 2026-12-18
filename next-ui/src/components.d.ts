@@ -11,7 +11,6 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    AnnouncementCard: typeof import('./components/announcement/Card.vue')['default']
     ApikeyDeletionWarning: typeof import('./components/apikey/DeletionWarning.vue')['default']
     ApikeyForceSyncWarning: typeof import('./components/apikey/ForceSyncWarning.vue')['default']
     ApikeyGenerateDialog: typeof import('./components/apikey/GenerateDialog.vue')['default']
@@ -213,7 +212,6 @@ declare module 'vue' {
     ReadlistView: typeof import('./components/readlist/view/ReadlistView.vue')['default']
     ReadlistViewActions: typeof import('./components/readlist/view/Actions.vue')['default']
     ReadMore: typeof import('./components/ReadMore.vue')['default']
-    ReleaseCard: typeof import('./components/release/Card.vue')['default']
     RemoteFileList: typeof import('./components/RemoteFileList.vue')['default']
     ReorderHistoryActions: typeof import('./components/ReorderHistory/Actions.vue')['default']
     ReorderHistoryListItem: typeof import('./components/ReorderHistory/ListItem.vue')['default']

@@ -13,24 +13,17 @@
               :text="tooltipMessage"
             />
 
-            <v-badge
-              :model-value="unreadCount > 0 && !appStore.drawer"
-              dot
-              floating
-              color="info"
-            >
-              <v-icon
-                :icon="
-                  display.mobile.value
-                    ? 'i-mdi:menu'
-                    : isHovering
-                      ? appStore.drawer
-                        ? 'i-tabler:layout-sidebar-left-collapse'
-                        : 'i-tabler:layout-sidebar-left-expand'
-                      : 'i-tabler:layout-sidebar'
-                "
-              />
-            </v-badge>
+            <v-icon
+              :icon="
+                display.mobile.value
+                  ? 'i-mdi:menu'
+                  : isHovering
+                    ? appStore.drawer
+                      ? 'i-tabler:layout-sidebar-left-collapse'
+                      : 'i-tabler:layout-sidebar-left-expand'
+                    : 'i-tabler:layout-sidebar'
+              "
+            />
           </template>
         </v-app-bar-nav-icon>
       </v-hover>
@@ -57,7 +50,6 @@
 
 <script setup lang="ts">
 import { useAppStore } from '@/stores/app'
-import { useAnnouncements } from '@/colada/announcements'
 import LibrarySwitcher from '@/components/layout/app/LibrarySwitcher.vue'
 import PipelineCapsule from '@/components/layout/app/PipelineCapsule.vue'
 import { useIntl } from 'vue-intl'
@@ -67,7 +59,6 @@ const intl = useIntl()
 const display = useDisplay()
 
 const appStore = useAppStore()
-const { unreadCount } = useAnnouncements()
 
 const expandMessage = intl.formatMessage({
   description: 'Sidebar button: tooltip expand',

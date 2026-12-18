@@ -1,26 +1,19 @@
 <template>
-  <v-badge
-    dot
-    color="warning"
-    :model-value="isLatestVersion == false"
+  <v-btn
+    :loading="isLoading"
+    prepend-icon="i-mdi:tag-outline"
+    variant="text"
+    color="grey"
+    size="small"
+    class="text-body-small"
   >
-    <v-btn
-      :loading="isLoading"
-      prepend-icon="i-mdi:tag-outline"
-      variant="text"
-      color="grey"
-      size="small"
-      class="text-body-small"
-      to="/server/updates"
-    >
-      {{ buildVersion || $formatMessage(commonMessages.error) }}
-    </v-btn>
-  </v-badge>
+    {{ buildVersion || $formatMessage(commonMessages.error) }}
+  </v-btn>
 </template>
 
 <script setup lang="ts">
 import { commonMessages } from '@/utils/i18n/common-messages'
-import { useAppReleasesEnriched } from '@/composables/app-releases'
+import { useActuatorInfo } from '@/colada/actuator-info'
 
-const { buildVersion, isLatestVersion, isLoading } = useAppReleasesEnriched()
+const { buildVersion, isLoading } = useActuatorInfo()
 </script>

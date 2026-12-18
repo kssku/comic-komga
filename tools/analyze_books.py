@@ -56,7 +56,7 @@ def build_sql(book_id, path):
         values.append(f"('{esc(e.filename)}','{mt}',{n},'{book_id}','',{e.file_size})")
     sql = [
         # 只在 UNKNOWN 时更新：若 Komga 自己先把这本书分析成 READY，就别覆盖（内部不打架）
-        f"UPDATE media SET status='READY', media_type='application/vnd.comicbook+zip', page_count={len(entries)}, last_modified_date=now() WHERE book_id='{book_id}' AND status='UNKNOWN';",
+        f"UPDATE media SET status='READY', media_type='application/zip', page_count={len(entries)}, last_modified_date=now() WHERE book_id='{book_id}' AND status='UNKNOWN';",
         "INSERT INTO media_page(file_name, media_type, number, book_id, file_hash, file_size) VALUES "
         + ",".join(values) + " ON CONFLICT (book_id, number) DO NOTHING;",
         f"UPDATE book SET file_size={st.st_size}, file_last_modified=to_timestamp({int(st.st_mtime)}) WHERE id='{book_id}';",

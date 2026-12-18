@@ -142,7 +142,11 @@ class BookAnalyzer(
         }
       }?.let { cached ->
         logger.info { "Reusing cached media for book: $book (${cached.pageCount} pages)" }
-        return cached
+        // The cached Media came from the DAO, where the extension is a ProxyExtension placeholder.
+        // Resolve the concrete extension before returning, otherwise a later MediaDao.update()
+        // sees ProxyExtension and logs an ERROR (the DB row is still preserved, but it is noisy
+        // and hides real errors).
+        return cached.copy(extension = mediaRepository.findExtensionByIdOrNull(book.id))
       }
 
     val entries =

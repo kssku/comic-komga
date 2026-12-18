@@ -1,6 +1,6 @@
 <template>
+  <section v-if="items.length > 0" class="overview-shelf">
   <ItemScroller
-    v-if="items.length > 0"
     :items="items"
     :title="$formatMessage(overviewSectionMessages[section.section])"
     :title-to="routeTo"
@@ -34,6 +34,7 @@
       </div>
     </template>
   </ItemScroller>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -89,7 +90,27 @@ const routeTo = computed<RouteLocationObject>(() => ({
 </script>
 
 <style scoped>
+.overview-shelf {
+  padding: 14px 16px 10px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-radius: 16px;
+  background: rgba(var(--v-theme-surface), 0.72);
+}
+.overview-shelf :deep(.text-title-large) {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.overview-shelf :deep(.v-slide-group__content) {
+  padding-top: 6px;
+}
 .with-gap :deep(.v-slide-group__content) {
   gap: 8px;
+}
+@media (max-width: 600px) {
+  .overview-shelf {
+    padding: 12px 10px 8px;
+    border-radius: 14px;
+  }
 }
 </style>

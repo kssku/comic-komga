@@ -4,64 +4,92 @@
     defer
   >
     <PosterSizeSlider />
-
-    <v-icon-btn
-      v-ktooltip:bottom="$formatMessage(editMessage)"
-      icon="i-mdi:star-cog"
-      @mouseenter="(event: Event) => (dialogConfirmEdit.activator = event.currentTarget as Element)"
-      @click="editSections()"
-    />
   </Teleport>
 
   <RouterView />
 
-  <div v-if="isExactParentRoute">
-    <div class="pa-4 d-flex flex-column ga-6">
-      <OverviewSection
-        v-for="section in overviewSections"
-        :key="section.section"
-        ref="childRefs"
-        :section="section"
-        :library-view-id="libraryViewId"
-      />
+  <div v-if="isExactParentRoute" class="pa-3 pa-sm-4 k-page">
+    <div class="overview-page d-flex flex-column ga-4">
+      <section class="overview-hero">
+        <PageHeader
+          :title="overviewTitle"
+          :subtitle="$formatMessage(fork.overview.subtitle)"
+          icon="i-mdi:view-dashboard-outline"
+        >
+          <v-chip
+            v-if="libraries?.length"
+            variant="tonal"
+            color="primary"
+            size="small"
+          >
+            {{ libraryCountLabel }}
+          </v-chip>
+          <AppButton
+            variant="secondary"
+            prepend-icon="i-mdi:tune-variant"
+            @click="editSections()"
+          >
+            {{ $formatMessage(fork.overview.editSections) }}
+          </AppButton>
+        </PageHeader>
 
-      <div
-        v-if="isPending"
-        class="d-flex justify-center"
-      >
-        <v-progress-circular indeterminate />
+        <div v-if="libraries && libraries.length > 1" class="overview-library-strip">
+          <span class="overview-library-label">{{ $formatMessage(fork.overview.libraries) }}</span>
+          <RouterLink
+            v-for="library in libraries"
+            :key="library.id"
+            :to="`/libraries/${library.id}/overview`"
+            class="overview-library-chip"
+          >
+            <v-icon icon="i-mdi:bookshelf" size="16" />
+            <span>{{ library.name }}</span>
+          </RouterLink>
+        </div>
+      </section>
+
+      <div v-if="overviewSections.length > 0" class="overview-shelves d-flex flex-column ga-4">
+        <OverviewSection
+          v-for="section in overviewSections"
+          :key="section.section"
+          ref="childRefs"
+          :section="section"
+          :library-view-id="libraryViewId"
+        />
       </div>
 
-      <v-empty-state
+      <div v-if="isPending" class="overview-loading">
+        <v-progress-circular indeterminate size="20" color="primary" />
+        <span>{{ $formatMessage(fork.overview.loading) }}</span>
+      </div>
+
+      <v-card
         v-if="overviewSections.length === 0 || allNoData"
-        :title="
-          allNoData
-            ? $formatMessage({
-                description:
-                  'Overview: empty state text when sections are configured but no data is available',
-                defaultMessage: 'Nothing to show',
-                id: '+TldjW',
-              })
-            : $formatMessage({
-                description: 'Overview: empty state text when no sections are configured',
-                defaultMessage: 'No sections configured',
-                id: 'ZE3XpF',
-              })
-        "
-        :icon="allNoData ? 'i-mdi:text-box-search-outline' : 'i-mdi:star-cog'"
-        color="secondary"
+        variant="outlined"
+        class="overview-empty"
       >
-        <template #actions>
-          <v-btn
-            :text="$formatMessage(editMessage)"
-            color=""
-            @mouseenter="
-              (event: Event) => (dialogConfirmEdit.activator = event.currentTarget as Element)
-            "
+        <EmptyState
+          :title="
+            allNoData
+              ? $formatMessage(fork.overview.emptyNoData)
+              : $formatMessage(fork.overview.emptyNoSections)
+          "
+          :text="
+            allNoData
+              ? $formatMessage(fork.overview.emptyNoDataText)
+              : $formatMessage(fork.overview.emptyNoSectionsText)
+          "
+          :icon="allNoData ? 'i-mdi:text-box-search-outline' : 'i-mdi:star-cog'"
+          color="primary"
+        >
+          <AppButton
+            variant="secondary"
+            prepend-icon="i-mdi:tune-variant"
             @click="editSections()"
-          />
-        </template>
-      </v-empty-state>
+          >
+            {{ $formatMessage(fork.overview.editSections) }}
+          </AppButton>
+        </EmptyState>
+      </v-card>
     </div>
   </div>
 </template>
@@ -69,6 +97,11 @@
 <script lang="ts" setup>
 import { OverviewSectionsDefault } from '@/types/OverviewSection'
 import PosterSizeSlider from '@/components/PosterSizeSlider.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import { forkMessages as fork } from '@/utils/i18n/forkMessages'
+import { useGetLibrariesByViewId } from '@/composables/libraries'
 import { useClientSettingsUser, useUpdateClientSettingsUser } from '@/colada/client-settings'
 import {
   ClientSettingUser,
@@ -89,6 +122,22 @@ const intl = useIntl()
 const display = useDisplay()
 const route = useRoute('/libraries/[viewId]/overview')
 const libraryViewId = route.params.viewId
+
+const {
+  libraries,
+  isPinned,
+  isAll,
+  isUnpinned,
+  isSingle,
+  library,
+} = useGetLibrariesByViewId(libraryViewId)
+const overviewTitle = computed(() => {
+  if (isSingle.value && library.value?.name) return library.value.name
+  if (isPinned.value) return intl.formatMessage(fork.overview.titlePinned)
+  if (isUnpinned.value) return intl.formatMessage(fork.overview.titleUnpinned)
+  return intl.formatMessage(fork.overview.titleAll)
+})
+const libraryCountLabel = computed(() => `${libraries.value?.length ?? 0} 个书库`)
 
 provide(
   BrowsingContextKey,
@@ -167,6 +216,68 @@ const editMessage = defineMessage({
   id: '3J6FI8',
 })
 </script>
+
+<style scoped>
+.overview-hero {
+  padding: 16px 18px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.14);
+  border-radius: 18px;
+  background:
+    linear-gradient(120deg, rgba(var(--v-theme-primary), 0.07), rgba(var(--v-theme-secondary), 0.03) 48%, transparent 82%);
+}
+.overview-library-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+}
+.overview-library-label {
+  margin-right: 2px;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  font-size: 12px;
+}
+.overview-library-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  border-radius: 999px;
+  background: rgba(var(--v-theme-surface), 0.65);
+  color: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.overview-library-chip:hover {
+  border-color: rgba(var(--v-theme-primary), 0.28);
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+.overview-library-chip:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+.overview-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  color: rgba(var(--v-theme-on-surface), 0.65);
+  font-size: 13px;
+}
+.overview-empty {
+  border-radius: 16px;
+}
+@media (max-width: 600px) {
+  .overview-hero {
+    padding: 14px;
+    border-radius: 16px;
+  }
+}
+</style>
 
 <route lang="yaml">
 meta:

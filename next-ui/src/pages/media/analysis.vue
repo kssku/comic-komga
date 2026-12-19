@@ -105,9 +105,6 @@
 
     <!-- 相关页面 -->
     <div class="d-flex flex-wrap align-center ga-2">
-      <AppButton to="/media/missing-posters" variant="text" prepend-icon="i-mdi:image-off">
-        {{ $formatMessage(fork.media.missingPosters) }}
-      </AppButton>
       <AppButton to="/media/duplicate-files" variant="text" prepend-icon="i-mdi:file-multiple">
         {{ $formatMessage(fork.media.duplicateFiles) }}
       </AppButton>

@@ -13,10 +13,6 @@
       :title="$formatMessage(fork.nav.mediaAnalysis)"
     />
     <v-list-item
-      to="/media/missing-posters"
-      :title="$formatMessage(fork.nav.missingPosters)"
-    />
-    <v-list-item
       to="/media/duplicate-files"
       :title="$formatMessage(fork.nav.duplicateFiles)"
     />

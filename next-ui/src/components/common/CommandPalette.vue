@@ -79,7 +79,6 @@ const pages: Item[] = [
   { id: 'p-import-books', title: '书籍导入', subtitle: '任务', icon: 'i-mdi:import', to: '/import/books' },
   { id: 'p-import-readlist', title: '阅读列表导入', subtitle: '任务', icon: 'i-mdi:playlist-plus', to: '/import/readlist' },
   { id: 'p-analysis', title: '媒体分析', subtitle: '维护', icon: 'i-mdi:chart-donut', to: '/media/analysis' },
-  { id: 'p-missing', title: '缺失封面', subtitle: '维护', icon: 'i-mdi:image-off', to: '/media/missing-posters' },
   { id: 'p-dup-files', title: '重复文件', subtitle: '维护', icon: 'i-mdi:file-compare', to: '/media/duplicate-files' },
   { id: 'p-dup-known', title: '重复页面（已知）', subtitle: '维护', icon: 'i-mdi:content-duplicate', to: '/media/duplicate-pages/known' },
   { id: 'p-dup-unknown', title: '重复页面（未知）', subtitle: '维护', icon: 'i-mdi:content-duplicate', to: '/media/duplicate-pages/unknown' },
